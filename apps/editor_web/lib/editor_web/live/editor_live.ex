@@ -54,6 +54,7 @@ defmodule EditorWeb.EditorLive do
       |> base_assigns(workspace_root, cwd)
       |> maybe_restore_selected_file(stored_file_path)
       |> restore_llm_state(stored_llm_modal_open)
+      |> SettingsMenu.check_status()
 
     {:ok, socket}
   end
@@ -531,8 +532,7 @@ defmodule EditorWeb.EditorLive do
     {:noreply,
      socket
      |> assign(:llama_restarting?, false)
-     |> SettingsMenu.refresh_status()
-     |> SettingsMenu.schedule_status_poll()}
+     |> SettingsMenu.refresh_status()}
   end
 
   def handle_async(:restart_llama_server, {:ok, {:error, reason}}, socket) do
@@ -549,6 +549,14 @@ defmodule EditorWeb.EditorLive do
      |> assign(:llama_restarting?, false)
      |> SettingsMenu.refresh_status()
      |> put_flash(:error, "llama-server restart crashed: #{inspect(reason)}")}
+  end
+
+  def handle_async(:llm_status_check, {:ok, status}, socket) do
+    {:noreply, SettingsMenu.status_checked(socket, status)}
+  end
+
+  def handle_async(:llm_status_check, {:exit, _reason}, socket) do
+    {:noreply, SettingsMenu.status_checked(socket, %{error: :status_unavailable})}
   end
 
   def handle_async({:sync_project, project_id}, {:ok, {:ok, _project, _info}}, socket) do
@@ -579,12 +587,8 @@ defmodule EditorWeb.EditorLive do
     {:noreply, assign(socket, :cached_open_files, cached_open_files)}
   end
 
-  def handle_info({:poll_llm_status, attempts_left}, socket) do
-    socket = SettingsMenu.refresh_status(socket)
-
-    if SettingsMenu.still_starting?(socket.assigns.llm_status),
-      do: {:noreply, SettingsMenu.schedule_status_poll(socket, attempts_left)},
-      else: {:noreply, socket}
+  def handle_info(:check_llm_status, socket) do
+    {:noreply, SettingsMenu.check_status(socket)}
   end
 
   @impl true
@@ -1060,7 +1064,14 @@ defmodule EditorWeb.EditorLive do
                   id="open-llm-button"
                   type="button"
                   phx-click="open_llm"
-                  class="rounded-md border border-base-300 bg-base-200 px-3 py-2 text-sm font-medium transition hover:bg-base-300"
+                  data-llm-state={SettingsMenu.ask_llm_state(@llm_status, @llama_restarting?)}
+                  title={SettingsMenu.ask_llm_title(@llm_status, @llama_restarting?)}
+                  class={[
+                    "rounded-md border border-base-300 bg-base-200 px-3 py-2 text-sm font-medium transition hover:bg-base-300",
+                    SettingsMenu.ask_llm_class(
+                      SettingsMenu.ask_llm_state(@llm_status, @llama_restarting?)
+                    )
+                  ]}
                 >
                   Ask LLM
                 </button>

@@ -130,4 +130,40 @@ defmodule EditorWeb.SettingsMenuTest do
       assert SettingsMenu.error_message(:not_owned) =~ "started outside the editor"
     end
   end
+
+  describe "Ask LLM button colour" do
+    test "follows llama-server: red offline, yellow starting, green ready" do
+      assert SettingsMenu.ask_llm_state(%{}, false) == :unknown
+      assert SettingsMenu.ask_llm_state(%{ready?: true}, false) == :ready
+      assert SettingsMenu.ask_llm_state(%{ready?: false, starting?: true}, false) == :starting
+      assert SettingsMenu.ask_llm_state(%{ready?: true}, true) == :starting
+      assert SettingsMenu.ask_llm_state(%{ready?: false, starting?: false}, false) == :offline
+      assert SettingsMenu.ask_llm_state(%{error: :status_unavailable}, false) == :offline
+      assert SettingsMenu.ask_llm_state(%{enabled?: false, ready?: false}, false) == :offline
+
+      assert SettingsMenu.ask_llm_class(:offline) == "text-error"
+      assert SettingsMenu.ask_llm_class(:starting) == "text-warning"
+      assert SettingsMenu.ask_llm_class(:ready) == "text-success"
+      assert SettingsMenu.ask_llm_class(:unknown) == nil
+    end
+
+    test "the tooltip says what the colour means" do
+      assert SettingsMenu.ask_llm_title(%{}, false) == "llama-server: checking…"
+      assert SettingsMenu.ask_llm_title(%{ready?: true}, true) == "llama-server: restarting"
+
+      assert SettingsMenu.ask_llm_title(%{ready?: false, starting?: true, model_name: "M"}, false) ==
+               "llama-server: Loading model… (M)"
+    end
+
+    test "the button shows the checked status once the page connects", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/")
+      render_async(view)
+
+      expected = SettingsMenu.ask_llm_state(Llm.status(), false)
+      assert has_element?(view, "#open-llm-button[data-llm-state=#{expected}]")
+
+      class = SettingsMenu.ask_llm_class(expected)
+      assert has_element?(view, "#open-llm-button.#{class}")
+    end
+  end
 end

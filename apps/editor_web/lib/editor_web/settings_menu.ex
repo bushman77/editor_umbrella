@@ -5,16 +5,20 @@ defmodule EditorWeb.SettingsMenu do
 
   Settings live in `Llm.Settings`; this module only renders them and keeps
   the LiveView state (`:settings_open?`, `:settings_form`, `:llm_status`,
-  `:llama_restarting?`) consistent.
+  `:llama_restarting?`, `:llm_status_checking?`) consistent.
+
+  `:llm_status` is also kept current in the background (see
+  `check_status/1`) because the Ask LLM button shows it in colour.
   """
 
   use EditorWeb, :html
 
   import Phoenix.LiveView, only: [start_async: 3, connected?: 1]
 
-  @status_poll_ms 2_000
-  # A 35B model can take a couple of minutes to load from disk.
-  @status_poll_attempts 90
+  # How often the background status check runs: quickly while llama-server
+  # is starting or offline, slower once it is ready.
+  @status_check_busy_ms 2_000
+  @status_check_ready_ms 5_000
 
   @type status_view :: %{
           label: String.t(),
@@ -30,6 +34,7 @@ defmodule EditorWeb.SettingsMenu do
     |> assign(:settings_open?, false)
     |> assign(:llama_restarting?, false)
     |> assign(:llm_status, %{})
+    |> assign(:llm_status_checking?, false)
     |> assign_form(Llm.Settings.current())
   end
 
@@ -70,19 +75,39 @@ defmodule EditorWeb.SettingsMenu do
     |> start_async(:restart_llama_server, fn -> Llm.restart_server() end)
   end
 
-  @doc "Polls status every few seconds while the model is still loading."
-  @spec schedule_status_poll(Phoenix.LiveView.Socket.t(), non_neg_integer()) ::
-          Phoenix.LiveView.Socket.t()
-  def schedule_status_poll(socket, attempts \\ @status_poll_attempts) do
-    if connected?(socket) and attempts > 0 do
-      Process.send_after(self(), {:poll_llm_status, attempts - 1}, @status_poll_ms)
+  @doc """
+  Fetches llama-server status off the LiveView process; the result arrives
+  in `handle_async(:llm_status_check, ...)`. A status call can wait while
+  llama-server is starting, so it must never block the page. Does nothing
+  while a check is already running or before the socket is connected.
+  """
+  @spec check_status(Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
+  def check_status(socket) do
+    if connected?(socket) and not socket.assigns.llm_status_checking? do
+      socket
+      |> assign(:llm_status_checking?, true)
+      |> start_async(:llm_status_check, fn -> fetch_status() end)
+    else
+      socket
+    end
+  end
+
+  @doc "Stores a finished background check and schedules the next one."
+  @spec status_checked(Phoenix.LiveView.Socket.t(), map()) :: Phoenix.LiveView.Socket.t()
+  def status_checked(socket, status) do
+    socket = assign(socket, llm_status: status, llm_status_checking?: false)
+
+    if connected?(socket) do
+      delay =
+        if ask_llm_state(status, socket.assigns.llama_restarting?) == :ready,
+          do: @status_check_ready_ms,
+          else: @status_check_busy_ms
+
+      Process.send_after(self(), :check_llm_status, delay)
     end
 
     socket
   end
-
-  @spec still_starting?(map()) :: boolean()
-  def still_starting?(status), do: Map.get(status, :starting?, false) == true
 
   defp fetch_status do
     Llm.status()
@@ -98,6 +123,40 @@ defmodule EditorWeb.SettingsMenu do
   end
 
   # -- pure presentation -----------------------------------------------------
+
+  @doc """
+  What the Ask LLM button shows: `:ready` (green) once the model answers,
+  `:starting` (yellow) while it is launching, restarting or loading,
+  `:offline` (red) otherwise, and `:unknown` before the first check.
+  """
+  @spec ask_llm_state(map(), boolean()) :: :ready | :starting | :offline | :unknown
+  def ask_llm_state(_status, true = _restarting?), do: :starting
+  def ask_llm_state(status, _restarting?) when map_size(status) == 0, do: :unknown
+  def ask_llm_state(%{enabled?: false}, _restarting?), do: :offline
+  def ask_llm_state(%{ready?: true}, _restarting?), do: :ready
+  def ask_llm_state(%{starting?: true}, _restarting?), do: :starting
+  def ask_llm_state(_status, _restarting?), do: :offline
+
+  @doc "Text colour class for the Ask LLM button."
+  @spec ask_llm_class(:ready | :starting | :offline | :unknown) :: String.t() | nil
+  def ask_llm_class(:ready), do: "text-success"
+  def ask_llm_class(:starting), do: "text-warning"
+  def ask_llm_class(:offline), do: "text-error"
+  def ask_llm_class(:unknown), do: nil
+
+  @doc "Tooltip for the Ask LLM button."
+  @spec ask_llm_title(map(), boolean()) :: String.t()
+  def ask_llm_title(_status, true = _restarting?), do: "llama-server: restarting"
+
+  def ask_llm_title(status, _restarting?) when map_size(status) == 0,
+    do: "llama-server: checking…"
+
+  def ask_llm_title(status, _restarting?) do
+    case status_view(status) do
+      %{label: label, detail: nil} -> "llama-server: #{label}"
+      %{label: label, detail: detail} -> "llama-server: #{label} (#{detail})"
+    end
+  end
 
   @doc "How to describe a `Llm.status/0` map in the menu."
   @spec status_view(map()) :: status_view()

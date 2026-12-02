@@ -89,11 +89,30 @@ defmodule Llm.LlamaServer do
     GenServer.call(__MODULE__, :restart, :infinity)
   end
 
+  @doc """
+  True once the model is loaded and the server answers requests.
+  llama-server opens its port before loading the model and answers
+  `/health` with 503 until it is done, so an open port is not enough.
+  """
   @spec ready?() :: boolean()
   def ready? do
-    running?()
+    running?() and healthy?()
   end
 
+  @doc "True when `/health` answers 200 (model loaded)."
+  @spec healthy?() :: boolean()
+  def healthy? do
+    case Req.get(health_url(),
+           retry: false,
+           receive_timeout: tcp_connect_timeout_ms(),
+           connect_options: [timeout: tcp_connect_timeout_ms()]
+         ) do
+      {:ok, %Req.Response{status: 200}} -> true
+      _not_ready -> false
+    end
+  end
+
+  @doc "True when something accepts connections on the server port (maybe still loading)."
   @spec running?() :: boolean()
   def running? do
     case :gen_tcp.connect(tcp_host(), port(), [:binary, active: false], tcp_connect_timeout_ms()) do
@@ -144,12 +163,14 @@ defmodule Llm.LlamaServer do
 
   @impl true
   def handle_call(:status, _from, state) do
-    ready? = ready?()
+    running? = running?()
+    ready? = running? and healthy?()
 
     status = %{
-      running?: ready?,
+      running?: running?,
       ready?: ready?,
-      starting?: state.port != nil and not ready?,
+      # Our process is launching, or a server (ours or not) is loading its model.
+      starting?: (state.port != nil or running?) and not ready?,
       started_by_app?: state.started_by_app?,
       last_exit_status: state.last_exit_status,
       error: state.error,
@@ -162,7 +183,7 @@ defmodule Llm.LlamaServer do
   end
 
   def handle_call(:restart, _from, state) do
-    if ready?() and not state.started_by_app? do
+    if running?() and not state.started_by_app? do
       {:reply, {:error, :not_owned}, state}
     else
       state = state |> stop_owned() |> ensure_started()
@@ -199,7 +220,7 @@ defmodule Llm.LlamaServer do
 
   defp ensure_started(state) do
     cond do
-      ready?() ->
+      running?() ->
         Logger.info("llama-server is already running on #{endpoint()}")
 
         state
@@ -373,6 +394,17 @@ defmodule Llm.LlamaServer do
 
   defp executable_path do
     Path.join(llama_dir(), llama_server_path())
+  end
+
+  # Connect to the bound host, but use loopback when it binds every interface.
+  defp health_url do
+    host =
+      case to_string(host()) do
+        "0.0.0.0" -> "127.0.0.1"
+        other -> other
+      end
+
+    "http://#{host}:#{port()}/health"
   end
 
   defp endpoint do
