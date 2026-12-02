@@ -171,4 +171,8 @@ defmodule Llm.BudgetTest do
              ) == [history: 0, buffers: 0, snippets: 0]
     end
   end
+
+  test "estimate_tokens measures text that is not UTF-8 in bytes instead of raising" do
+    assert Budget.estimate_tokens(<<0xFF, 0xFE, 0xFD>> <> String.duplicate("a", 297)) == 110
+  end
 end

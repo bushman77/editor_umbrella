@@ -68,7 +68,13 @@ defmodule Editor.ProjectIndex do
 
   @doc "True while a background run for `root` is in progress."
   @spec running?(String.t()) :: boolean()
-  def running?(root), do: Registry.lookup(@registry, Path.expand(root)) != []
+  # Registry drops a finished run's entry asynchronously, so only a live
+  # owner counts.
+  def running?(root) do
+    @registry
+    |> Registry.lookup(Path.expand(root))
+    |> Enum.any?(fn {pid, _value} -> Process.alive?(pid) end)
+  end
 
   @doc "Deletes a project's index and everything in it."
   @spec delete_project(String.t()) :: :ok

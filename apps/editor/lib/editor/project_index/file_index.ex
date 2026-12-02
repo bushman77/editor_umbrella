@@ -10,6 +10,8 @@ defmodule Editor.ProjectIndex.FileIndex do
   chunks, and every analysis diagnostic is kept.
   """
 
+  require Logger
+
   alias Llm.ProjectMemory.FileSummary
 
   @type entry :: %{
@@ -27,6 +29,8 @@ defmodule Editor.ProjectIndex.FileIndex do
           chunks: [map()]
         }
 
+  # Never raises: it runs in a task linked to the indexer, so an exception
+  # here would end the whole run. A failure is logged and recorded instead.
   @spec build(entry()) :: payload()
   def build(%{path: path, relative: relative} = entry) do
     case File.read(path) do
@@ -36,6 +40,13 @@ defmodule Editor.ProjectIndex.FileIndex do
       {:error, reason} ->
         failed(entry, "read_error", "Could not read #{relative}: #{:file.format_error(reason)}")
     end
+  rescue
+    exception ->
+      Logger.warning(
+        "Indexing #{relative} failed:\n" <> Exception.format(:error, exception, __STACKTRACE__)
+      )
+
+      failed(entry, "analysis_failed", Exception.message(exception))
   end
 
   @doc "Rows for a file whose read or analysis failed outright."
@@ -58,7 +69,32 @@ defmodule Editor.ProjectIndex.FileIndex do
   end
 
   @spec from_content(entry(), String.t()) :: payload()
-  def from_content(%{relative: relative} = entry, content) do
+  def from_content(entry, content) do
+    if String.valid?(content), do: from_text(entry, content), else: binary(entry, content)
+  end
+
+  # Not UTF-8 text (an image or build artefact with a text extension):
+  # recorded with its hash so it is accounted for, but not chunked.
+  defp binary(%{relative: relative} = entry, content) do
+    %{
+      file:
+        file_row(entry, %{
+          language: FileSummary.infer_language(relative),
+          sha256: :crypto.hash(:sha256, content) |> Base.encode16(case: :lower),
+          line_count: nil,
+          status: "binary",
+          diagnostics: [
+            %{"kind" => "binary", "line" => nil, "message" => "Not UTF-8 text; not analysed"}
+          ]
+        }),
+      modules: [],
+      symbols: [],
+      references: [],
+      chunks: []
+    }
+  end
+
+  defp from_text(%{relative: relative} = entry, content) do
     language = FileSummary.infer_language(relative)
     analysis = if language == "elixir", do: Llm.SourceAnalysis.analyze(content)
 

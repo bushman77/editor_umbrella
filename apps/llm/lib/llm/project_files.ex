@@ -3,9 +3,16 @@ defmodule Llm.ProjectFiles do
   Which files of a project are indexed: one policy shared by project memory
   and the persistent index.
 
-  Starts from the editor's own rules (`Llm.Prompts.wanted_file?/1`: source
+  In a git checkout the candidates are the files git would track: tracked
+  files plus untracked ones that no `.gitignore` excludes (`git ls-files
+  --cached --others --exclude-standard`). That keeps out build output such
+  as Rust's `target/`, generated files and anything the project already
+  keeps out of version control, including private keys. Outside git, the
+  directory is walked.
+
+  The editor's own rules then apply (`Llm.Prompts.wanted_file?/1`: source
   and docs extensions; no `.git`, `_build`, `deps`, `node_modules`,
-  `priv/static/assets` or dotfiles) and also skips vendored and minified
+  `priv/static/assets` or dotfiles), and vendored and minified
   assets, lock files, files that look like secrets and files over a size
   limit. Skipped files are reported with a reason instead of disappearing.
   There is no limit on the number of files.
@@ -45,7 +52,7 @@ defmodule Llm.ProjectFiles do
 
     {files, skipped} =
       root
-      |> Prompts.list_files_recursive()
+      |> candidates()
       |> Enum.filter(&Prompts.wanted_file?/1)
       |> Enum.reduce({[], []}, fn path, {files, skipped} ->
         relative = Path.relative_to(path, root)
@@ -66,6 +73,43 @@ defmodule Llm.ProjectFiles do
 
     %{files: files, skipped: Enum.reverse(skipped)}
   end
+
+  @doc "Whether `root` is inside a git work tree (so `.gitignore` applies)."
+  @spec git_work_tree?(String.t()) :: boolean()
+  def git_work_tree?(root) do
+    match?({:ok, _paths}, git_files(Path.expand(root)))
+  end
+
+  defp candidates(root) do
+    case git_files(root) do
+      {:ok, relative_paths} ->
+        relative_paths
+        |> Enum.map(&Path.join(root, &1))
+        |> Enum.filter(&File.regular?/1)
+        |> Enum.sort()
+
+      :not_git ->
+        Prompts.list_files_recursive(root)
+    end
+  end
+
+  # Paths relative to `root`, NUL-separated so any file name is safe. A
+  # root that an enclosing repository ignores (a scratch folder inside a
+  # checkout) is walked instead, or nothing would be listed.
+  defp git_files(root) do
+    with {_inside, 0} <- git(root, ["rev-parse", "--is-inside-work-tree"]),
+         {_ignored, 1} <- git(root, ["check-ignore", "-q", "."]),
+         {output, 0} <-
+           git(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]) do
+      {:ok, output |> String.split(<<0>>, trim: true) |> Enum.uniq()}
+    else
+      _not_usable -> :not_git
+    end
+  rescue
+    _no_git -> :not_git
+  end
+
+  defp git(root, args), do: System.cmd("git", ["-C", root | args], stderr_to_stdout: true)
 
   @doc "The reason a path (relative to its root) is skipped, or `nil`."
   @spec skip_reason(String.t()) :: skip_reason() | nil

@@ -45,15 +45,15 @@ defmodule Editor.ProjectIndex.Indexer do
         finish(project, run, result)
       rescue
         exception ->
-          message = Exception.message(exception)
-
           Logger.error(
             "Indexing #{root} failed:\n" <> Exception.format(:error, exception, __STACKTRACE__)
           )
 
-          ProjectIndex.update_project(project, %{status: "failed", last_error: message})
-          finish_run(run, %{status: "failed", error: message})
-          {:error, {:index_failed, message}}
+          fail(project, run, Exception.message(exception))
+      catch
+        :exit, reason ->
+          Logger.error("Indexing #{root} exited: #{inspect(reason, limit: 20)}")
+          fail(project, run, "exited: #{inspect(reason, limit: 5)}")
       end
     else
       {:error, :not_a_directory}
@@ -110,6 +110,12 @@ defmodule Editor.ProjectIndex.Indexer do
       removed: removed,
       skipped: listing.skipped
     }
+  end
+
+  defp fail(project, run, message) do
+    ProjectIndex.update_project(project, %{status: "failed", last_error: message})
+    finish_run(run, %{status: "failed", error: message})
+    {:error, {:index_failed, message}}
   end
 
   defp finish(project, run, result) do

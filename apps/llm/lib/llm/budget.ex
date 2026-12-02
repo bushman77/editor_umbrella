@@ -52,11 +52,13 @@ defmodule Llm.Budget do
   @doc """
   Conservative token estimate for text: 3 characters per token plus 10%.
   Source code and English both average more than 3 characters per token.
+  Text that is not valid UTF-8 is measured in bytes instead of raising.
   """
   @spec estimate_tokens(String.t()) :: non_neg_integer()
   def estimate_tokens(text) when is_binary(text) do
     divisor = @chars_per_token * @estimate_margin_den
-    div(String.length(text) * @estimate_margin_num + divisor - 1, divisor)
+    length = if String.valid?(text), do: String.length(text), else: byte_size(text)
+    div(length * @estimate_margin_num + divisor - 1, divisor)
   end
 
   @doc """

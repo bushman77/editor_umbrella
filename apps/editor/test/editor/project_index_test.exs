@@ -208,4 +208,18 @@ defmodule Editor.ProjectIndexTest do
 
     assert {:ok, %{status: "ready"}} = Llm.ProjectIndex.status(root)
   end
+
+  @tag :tmp_dir
+  test "a file that is not UTF-8 is recorded, not analysed, and the run completes", %{
+    tmp_dir: root
+  } do
+    File.write!(Path.join(root, "lib/fingerprint.json"), <<0xFF, 0xD8, 0xFF, 0x00, 0x10>>)
+
+    result = index!(root)
+    assert result.status == "ready"
+
+    file = Repo.one!(from f in IndexedFile, where: f.path == "lib/fingerprint.json")
+    assert file.status == "binary"
+    refute Repo.exists?(from c in SourceChunk, where: c.file_id == ^file.id)
+  end
 end
