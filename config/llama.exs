@@ -70,6 +70,10 @@ profile =
 config :llm,
   enabled: true,
   profile: profile_key,
+  # All profiles, so the settings menu can switch between them at runtime.
+  # The choice is saved in ~/.config/editor_umbrella/llm_settings.json and
+  # wins over the default above; LLM_PROFILE, when set, still wins at boot.
+  profiles: profiles,
 
   # --- Model -----------------------------------------------------------------
   # model_name is sent in /v1/chat/completions payloads; alias is the

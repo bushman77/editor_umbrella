@@ -5,6 +5,10 @@ defmodule Llm.Application do
 
   @impl true
   def start(_type, _args) do
+    # Saved UI settings (model profile, temperature, tool rounds) must be in
+    # place before LlamaServer reads the config to launch llama-server.
+    Llm.Settings.load() |> Llm.Settings.apply(boot?: true)
+
     opts = [strategy: :one_for_one, name: Llm.Supervisor]
     Supervisor.start_link(child_specs(), opts)
   end

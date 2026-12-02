@@ -31,6 +31,8 @@ defmodule EditorWeb.Layouts do
     <main id="app-content" class="flex min-h-screen w-full">
       {render_slot(@inner_block)}
     </main>
+
+    <.flash_group flash={@flash} />
     """
   end
 

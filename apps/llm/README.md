@@ -22,6 +22,8 @@ The app is intentionally local-first. It is designed for code review, explanatio
 | `Llm.ModelOutput` | Strips leaked `<think>` blocks and parses tool calls the server left as text. |
 | `Llm.Budget` | Prompt and tool-result size limits derived from the profile's context size. |
 | `Llm.Sampling` | Default sampling settings from the profile `sampling:` list. |
+| `Llm.Profiles` | Lists the model profiles from config and switches between them at runtime. |
+| `Llm.Settings` | User settings (profile, temperature, tool rounds) saved as JSON and applied at boot. |
 | `Llm.Rag` | Editor-aware retrieval boundary. Builds project memory and returns a prompt-ready context pack. |
 | `Llm.ProjectMemory` | In-memory project snapshot made of file summaries, file chunks, pinned refs, and recent refs. |
 | `Llm.ContextPack` | Compact bundle of messages, refs, summaries, metadata, and token estimates for a single request. |
@@ -183,6 +185,23 @@ sampling defaults, and startup timing from `config :llm`. Paths that can contain
 
 The default config assumes a local `llama.cpp` checkout at `~/llama.cpp` with the
 server executable at `~/llama.cpp/build/bin/llama-server`.
+
+### Settings menu
+
+The ☰ **Settings** button at the bottom of the editor sidebar (`EditorWeb.SettingsMenu`)
+changes these at runtime, without editing config:
+
+- **Profile**: any profile from `config/llama.exs`. Saving a different one restarts
+  llama-server with that model (`Llm.restart_server/0`).
+- **Temperature**: overrides the profile's sampling temperature; blank = profile default.
+- **Max tool rounds**: tool-call rounds per question (1 to 12, default 6).
+- **Theme**: System / Light / Dark.
+
+`Llm.Settings` saves them to `~/.config/editor_umbrella/llm_settings.json` and applies
+them at boot. `LLM_PROFILE`, when set, still overrides the saved profile at boot.
+
+The menu also shows llama-server status. A missing executable or model file is reported
+there (`Llm.LlamaServer` records it instead of crashing), and the app keeps running.
 
 ## Prompt Debugging
 

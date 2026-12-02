@@ -23,6 +23,11 @@ config :editor_web, EditorWeb.Endpoint,
   debug_errors: false
 
 config :llm,
+  settings_path:
+    Path.join(
+      System.tmp_dir!(),
+      "editor_umbrella_llm_settings_test_#{System.unique_integer([:positive])}.json"
+    ),
   conversation_store_path:
     Path.join(
       System.tmp_dir!(),

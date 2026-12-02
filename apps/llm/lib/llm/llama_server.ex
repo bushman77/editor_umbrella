@@ -7,9 +7,12 @@ defmodule Llm.LlamaServer do
     * Start `llama-server` when the app boots.
     * Reuse an already-running server if one exists.
     * Wait until the server accepts TCP connections.
-    * Report basic runtime status.
+    * Report runtime status, including why it could not start.
+    * Restart it (for example after switching model profile).
 
-  This module owns the OS process only when it starts it itself.
+  This module owns the OS process only when it starts it itself. A missing
+  executable or model is recorded in the status instead of crashing, so the
+  rest of the `:llm` app (conversations, project memory) keeps running.
   """
 
   use GenServer
@@ -34,15 +37,28 @@ defmodule Llm.LlamaServer do
   @default_poll_interval_ms 500
   @default_tcp_connect_timeout_ms 1_000
 
+  @default_stop_wait_ms 15_000
+
   defstruct port: nil,
             started_by_app?: false,
-            last_exit_status: nil
+            last_exit_status: nil,
+            error: nil
+
+  @type start_error ::
+          {:executable_not_found, String.t()}
+          | {:model_not_found, String.t()}
+          | {:spawn_failed, term()}
 
   @type status :: %{
           running?: boolean(),
           ready?: boolean(),
+          starting?: boolean(),
           started_by_app?: boolean(),
-          last_exit_status: non_neg_integer() | nil
+          last_exit_status: non_neg_integer() | nil,
+          error: start_error() | nil,
+          profile: String.t() | nil,
+          model_name: String.t(),
+          model_path: String.t()
         }
 
   # ---------------------------------------------------------------------------
@@ -51,7 +67,7 @@ defmodule Llm.LlamaServer do
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []) do
-    GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+    GenServer.start_link(__MODULE__, opts, name: Keyword.get(opts, :name, __MODULE__))
   end
 
   @spec ensure_running() :: :ok | {:error, :startup_timeout}
@@ -62,6 +78,15 @@ defmodule Llm.LlamaServer do
   @spec status() :: status()
   def status do
     GenServer.call(__MODULE__, :status, :infinity)
+  end
+
+  @doc """
+  Stops the llama-server this app started (if any) and starts it again with
+  the current config. A server started outside the app cannot be restarted.
+  """
+  @spec restart() :: :ok | {:error, :not_owned | start_error()}
+  def restart do
+    GenServer.call(__MODULE__, :restart, :infinity)
   end
 
   @spec ready?() :: boolean()
@@ -94,7 +119,15 @@ defmodule Llm.LlamaServer do
 
   @impl true
   def init(_opts) do
+    # Lets terminate/2 stop the llama-server we started on shutdown.
+    Process.flag(:trap_exit, true)
     {:ok, %__MODULE__{}, {:continue, :ensure_started}}
+  end
+
+  @impl true
+  def terminate(_reason, state) do
+    stop_owned(state)
+    :ok
   end
 
   @impl true
@@ -111,21 +144,39 @@ defmodule Llm.LlamaServer do
 
   @impl true
   def handle_call(:status, _from, state) do
+    ready? = ready?()
+
     status = %{
-      running?: running?(),
-      ready?: ready?(),
+      running?: ready?,
+      ready?: ready?,
+      starting?: state.port != nil and not ready?,
       started_by_app?: state.started_by_app?,
-      last_exit_status: state.last_exit_status
+      last_exit_status: state.last_exit_status,
+      error: state.error,
+      profile: Application.get_env(:llm, :profile),
+      model_name: model_alias(),
+      model_path: model_path()
     }
 
     {:reply, status, state}
+  end
+
+  def handle_call(:restart, _from, state) do
+    if ready?() and not state.started_by_app? do
+      {:reply, {:error, :not_owned}, state}
+    else
+      state = state |> stop_owned() |> ensure_started()
+      reply = if state.error, do: {:error, state.error}, else: :ok
+
+      {:reply, reply, state}
+    end
   end
 
   @impl true
   def handle_info({port, {:exit_status, exit_status}}, %{port: port} = state) do
     Logger.warning("llama-server exited with status #{exit_status}")
 
-    new_state = %{state | port: nil, last_exit_status: exit_status}
+    new_state = %{state | port: nil, started_by_app?: false, last_exit_status: exit_status}
 
     {:noreply, new_state}
   end
@@ -161,19 +212,81 @@ defmodule Llm.LlamaServer do
       true ->
         Logger.info("starting llama-server on #{endpoint()}")
 
-        %{state | port: start_llama_server(), started_by_app?: true}
+        case start_llama_server() do
+          {:ok, port} ->
+            %{state | port: port, started_by_app?: true, error: nil, last_exit_status: nil}
+
+          {:error, reason} ->
+            Logger.error("llama-server not started: #{inspect(reason)}")
+            %{state | port: nil, started_by_app?: false, error: reason}
+        end
     end
   end
 
   defp start_llama_server do
-    Port.open({:spawn_executable, executable_path()}, [
-      :binary,
-      :exit_status,
-      :use_stdio,
-      :stderr_to_stdout,
-      args: server_args(),
-      cd: llama_dir()
-    ])
+    executable = executable_path()
+    model = model_path()
+
+    cond do
+      not File.regular?(executable) ->
+        {:error, {:executable_not_found, executable}}
+
+      not File.regular?(model) ->
+        {:error, {:model_not_found, model}}
+
+      true ->
+        port =
+          Port.open({:spawn_executable, executable}, [
+            :binary,
+            :exit_status,
+            :use_stdio,
+            :stderr_to_stdout,
+            args: server_args(),
+            cd: llama_dir()
+          ])
+
+        {:ok, port}
+    end
+  rescue
+    error in ErlangError -> {:error, {:spawn_failed, error.original}}
+  end
+
+  # Kills the OS process behind our port and waits for the TCP port to free
+  # up, so the next start does not just reconnect to the old model.
+  defp stop_owned(%{port: port, started_by_app?: true} = state) when is_port(port) do
+    case Port.info(port, :os_pid) do
+      {:os_pid, os_pid} ->
+        System.cmd("kill", ["-TERM", Integer.to_string(os_pid)], stderr_to_stdout: true)
+
+      nil ->
+        :ok
+    end
+
+    try do
+      Port.close(port)
+    rescue
+      ArgumentError -> :ok
+    end
+
+    wait_until_stopped(System.monotonic_time(:millisecond) + @default_stop_wait_ms)
+    %{state | port: nil, started_by_app?: false}
+  end
+
+  defp stop_owned(state), do: state
+
+  defp wait_until_stopped(deadline_ms) do
+    cond do
+      not running?() ->
+        :ok
+
+      System.monotonic_time(:millisecond) >= deadline_ms ->
+        Logger.warning("llama-server still accepting connections after stop request")
+        :ok
+
+      true ->
+        Process.sleep(250)
+        wait_until_stopped(deadline_ms)
+    end
   end
 
   @doc false

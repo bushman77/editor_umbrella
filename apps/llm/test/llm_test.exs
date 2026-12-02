@@ -1101,6 +1101,7 @@ defmodule LlmTest do
       mount
       render
       start
+      terminate
     )a)
 
     missing_specs =

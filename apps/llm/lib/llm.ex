@@ -81,6 +81,16 @@ defmodule Llm do
     end
   end
 
+  @doc """
+  Restarts llama-server with the current config, e.g. after a profile switch.
+  Blocks until the old process is gone and the new one is launched (not
+  until the model has finished loading; poll `status/0` for that).
+  """
+  @spec restart_server() :: :ok | {:error, term()}
+  def restart_server do
+    if enabled?(), do: LlamaServer.restart(), else: {:error, :llm_disabled}
+  end
+
   @spec ready?() :: boolean()
   def ready? do
     enabled?() and LlamaServer.ready?()

@@ -4,6 +4,7 @@ defmodule EditorWeb.EditorLive do
   alias Editor.Workspaces
   alias EditorWeb.EditorLlm
   alias EditorWeb.EditorState
+  alias EditorWeb.SettingsMenu
   alias EditorWeb.EditorWorkspace, as: Workspace
 
   import EditorWeb.EditorWorkspace,
@@ -377,6 +378,120 @@ defmodule EditorWeb.EditorLive do
     end
   end
 
+  # -- settings menu ----------------------------------------------------------
+
+  def handle_event("toggle_settings", _params, socket) do
+    if socket.assigns.settings_open?,
+      do: {:noreply, assign(socket, :settings_open?, false)},
+      else: {:noreply, SettingsMenu.open(socket)}
+  end
+
+  def handle_event("close_settings", _params, socket) do
+    {:noreply, assign(socket, :settings_open?, false)}
+  end
+
+  def handle_event("save_settings", %{"settings" => params}, socket) do
+    case Llm.Settings.update(params) do
+      {:ok, settings, %{restart_required?: true}} ->
+        {:noreply,
+         socket
+         |> SettingsMenu.assign_form(settings)
+         |> put_flash(:info, "Settings saved. Restarting llama-server with #{settings.profile}.")
+         |> SettingsMenu.restart()}
+
+      {:ok, settings, _info} ->
+        {:noreply,
+         socket
+         |> SettingsMenu.assign_form(settings)
+         |> put_flash(:info, "Settings saved.")}
+
+      {:error, errors} when is_map(errors) ->
+        {:noreply, SettingsMenu.assign_errors(socket, params, errors)}
+
+      {:error, reason} ->
+        {:noreply, put_flash(socket, :error, "Could not save settings: #{inspect(reason)}")}
+    end
+  end
+
+  def handle_event("restart_llama_server", _params, socket) do
+    {:noreply, SettingsMenu.restart(socket)}
+  end
+
+  def handle_event("refresh_llm_status", _params, socket) do
+    {:noreply, SettingsMenu.refresh_status(socket)}
+  end
+
+  # -- projects ---------------------------------------------------------------
+
+  def handle_event("add_project", %{"project" => params}, socket) do
+    case WorkspaceProjects.prepare_create(params) do
+      {:ok, project_attrs} ->
+        case Workspaces.create_project(project_attrs) do
+          {:ok, project} ->
+            {:noreply, WorkspaceProjects.handle_create_success(socket, project)}
+
+          {:error, changeset} ->
+            {:noreply, WorkspaceProjects.handle_create_failure(socket, changeset)}
+        end
+
+      {:error, socket_updates} ->
+        {:noreply,
+         WorkspaceProjects.assign_defaults(socket)
+         |> then(fn s ->
+           Enum.reduce(socket_updates, s, fn {k, v}, acc -> assign(acc, k, v) end)
+         end)}
+    end
+  end
+
+  def handle_event("sync_project", %{"id" => project_id}, socket) do
+    case Workspaces.get_project(project_id) do
+      nil ->
+        {:noreply, assign(socket, :project_error, "Project not found.")}
+
+      project ->
+        socket = WorkspaceProjects.mark_syncing(socket, project.id)
+
+        {:noreply,
+         socket
+         |> assign(:project_error, nil)
+         |> start_async({:sync_project, project.id}, fn ->
+           Editor.Workspaces.Sync.run(project)
+         end)}
+    end
+  end
+
+  def handle_event("delete_project", %{"id" => project_id}, socket) do
+    case Workspaces.delete_project(project_id) do
+      {:ok, _project} ->
+        {:noreply, WorkspaceProjects.refresh_projects(socket)}
+
+      {:error, :not_found} ->
+        {:noreply, assign(socket, :project_error, "Project not found.")}
+
+      {:error, reason} ->
+        {:noreply, assign(socket, :project_error, "Could not delete: #{inspect(reason)}")}
+    end
+  end
+
+  def handle_event("select_project", %{"id" => project_id}, socket) do
+    case Workspaces.resolve(project_id) do
+      {:ok, workspace} ->
+        socket =
+          socket
+          |> assign(:cwd, workspace.root)
+          |> assign(:workspace_root, workspace.root)
+          |> assign(:entries, Workspace.load_entries(workspace.root, workspace.root))
+          |> clear_editor()
+          |> reset_llm_conversation(workspace.root)
+          |> maybe_fetch_git_status(workspace.root)
+
+        {:noreply, socket}
+
+      {:error, :not_found} ->
+        {:noreply, assign(socket, :project_error, "Project not found.")}
+    end
+  end
+
   @impl true
   def handle_async(:ask_llm, {:ok, {:error, reason}}, socket) do
     {:noreply, EditorLlm.handle_failure(socket, :request_failed, reason)}
@@ -412,9 +527,64 @@ defmodule EditorWeb.EditorLive do
     {:noreply, assign(socket, :cwd_git_status, nil)}
   end
 
+  def handle_async(:restart_llama_server, {:ok, :ok}, socket) do
+    {:noreply,
+     socket
+     |> assign(:llama_restarting?, false)
+     |> SettingsMenu.refresh_status()
+     |> SettingsMenu.schedule_status_poll()}
+  end
+
+  def handle_async(:restart_llama_server, {:ok, {:error, reason}}, socket) do
+    {:noreply,
+     socket
+     |> assign(:llama_restarting?, false)
+     |> SettingsMenu.refresh_status()
+     |> put_flash(:error, "llama-server restart failed: #{SettingsMenu.error_message(reason)}")}
+  end
+
+  def handle_async(:restart_llama_server, {:exit, reason}, socket) do
+    {:noreply,
+     socket
+     |> assign(:llama_restarting?, false)
+     |> SettingsMenu.refresh_status()
+     |> put_flash(:error, "llama-server restart crashed: #{inspect(reason)}")}
+  end
+
+  def handle_async({:sync_project, project_id}, {:ok, {:ok, _project, _info}}, socket) do
+    {:noreply,
+     socket
+     |> WorkspaceProjects.clear_syncing(project_id)
+     |> WorkspaceProjects.refresh_projects()
+     |> assign(:project_success, "Sync complete.")}
+  end
+
+  def handle_async({:sync_project, project_id}, {:ok, {:error, _project, reason}}, socket) do
+    {:noreply,
+     socket
+     |> WorkspaceProjects.clear_syncing(project_id)
+     |> WorkspaceProjects.refresh_projects()
+     |> assign(:project_error, "Sync failed: #{inspect(reason)}")}
+  end
+
+  def handle_async({:sync_project, project_id}, {:exit, reason}, socket) do
+    {:noreply,
+     socket
+     |> WorkspaceProjects.clear_syncing(project_id)
+     |> assign(:project_error, "Sync crashed: #{inspect(reason)}")}
+  end
+
   @impl true
   def handle_info({:open_files_updated, cached_open_files}, socket) do
     {:noreply, assign(socket, :cached_open_files, cached_open_files)}
+  end
+
+  def handle_info({:poll_llm_status, attempts_left}, socket) do
+    socket = SettingsMenu.refresh_status(socket)
+
+    if SettingsMenu.still_starting?(socket.assigns.llm_status),
+      do: {:noreply, SettingsMenu.schedule_status_poll(socket, attempts_left)},
+      else: {:noreply, socket}
   end
 
   @impl true
@@ -710,6 +880,13 @@ defmodule EditorWeb.EditorLive do
               </div>
             </div>
           </div>
+
+          <SettingsMenu.settings_menu
+            open?={@settings_open?}
+            form={@settings_form}
+            status={@llm_status}
+            restarting?={@llama_restarting?}
+          />
         </aside>
 
         <%= if @folder_context_menu do %>
@@ -1618,6 +1795,7 @@ defmodule EditorWeb.EditorLive do
     |> assign(:editor_form, to_form(%{"content" => ""}, as: :editor))
     |> EditorLlm.assign_defaults(cwd)
     |> WorkspaceProjects.assign_defaults()
+    |> SettingsMenu.assign_defaults()
     |> assign(:cwd_git_status, nil)
     |> maybe_fetch_git_status(cwd)
   end
@@ -2105,96 +2283,4 @@ defmodule EditorWeb.EditorLive do
 
   defp pluralize(1, singular), do: singular
   defp pluralize(_count, singular), do: singular <> "s"
-
-  def handle_event("add_project", %{"project" => params}, socket) do
-    case WorkspaceProjects.prepare_create(params) do
-      {:ok, project_attrs} ->
-        case Workspaces.create_project(project_attrs) do
-          {:ok, project} ->
-            {:noreply, WorkspaceProjects.handle_create_success(socket, project)}
-
-          {:error, changeset} ->
-            {:noreply, WorkspaceProjects.handle_create_failure(socket, changeset)}
-        end
-
-      {:error, socket_updates} ->
-        {:noreply,
-         WorkspaceProjects.assign_defaults(socket)
-         |> then(fn s ->
-           Enum.reduce(socket_updates, s, fn {k, v}, acc -> assign(acc, k, v) end)
-         end)}
-    end
-  end
-
-  def handle_event("sync_project", %{"id" => project_id}, socket) do
-    case Workspaces.get_project(project_id) do
-      nil ->
-        {:noreply, assign(socket, :project_error, "Project not found.")}
-
-      project ->
-        socket = WorkspaceProjects.mark_syncing(socket, project.id)
-
-        {:noreply,
-         socket
-         |> assign(:project_error, nil)
-         |> start_async({:sync_project, project.id}, fn ->
-           Editor.Workspaces.Sync.run(project)
-         end)}
-    end
-  end
-
-  def handle_event("delete_project", %{"id" => project_id}, socket) do
-    case Workspaces.delete_project(project_id) do
-      {:ok, _project} ->
-        {:noreply, WorkspaceProjects.refresh_projects(socket)}
-
-      {:error, :not_found} ->
-        {:noreply, assign(socket, :project_error, "Project not found.")}
-
-      {:error, reason} ->
-        {:noreply, assign(socket, :project_error, "Could not delete: #{inspect(reason)}")}
-    end
-  end
-
-  def handle_event("select_project", %{"id" => project_id}, socket) do
-    case Workspaces.resolve(project_id) do
-      {:ok, workspace} ->
-        socket =
-          socket
-          |> assign(:cwd, workspace.root)
-          |> assign(:workspace_root, workspace.root)
-          |> assign(:entries, Workspace.load_entries(workspace.root, workspace.root))
-          |> clear_editor()
-          |> reset_llm_conversation(workspace.root)
-          |> maybe_fetch_git_status(workspace.root)
-
-        {:noreply, socket}
-
-      {:error, :not_found} ->
-        {:noreply, assign(socket, :project_error, "Project not found.")}
-    end
-  end
-
-  def handle_async({:sync_project, project_id}, {:ok, {:ok, _project, _info}}, socket) do
-    {:noreply,
-     socket
-     |> WorkspaceProjects.clear_syncing(project_id)
-     |> WorkspaceProjects.refresh_projects()
-     |> assign(:project_success, "Sync complete.")}
-  end
-
-  def handle_async({:sync_project, project_id}, {:ok, {:error, _project, reason}}, socket) do
-    {:noreply,
-     socket
-     |> WorkspaceProjects.clear_syncing(project_id)
-     |> WorkspaceProjects.refresh_projects()
-     |> assign(:project_error, "Sync failed: #{inspect(reason)}")}
-  end
-
-  def handle_async({:sync_project, project_id}, {:exit, reason}, socket) do
-    {:noreply,
-     socket
-     |> WorkspaceProjects.clear_syncing(project_id)
-     |> assign(:project_error, "Sync crashed: #{inspect(reason)}")}
-  end
 end
