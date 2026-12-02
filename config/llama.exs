@@ -30,6 +30,30 @@ profiles = %{
     extra_args: []
   },
 
+  # Same model with a quantized KV cache, for benchmarking (not the default).
+  # At 49,152 tokens the f16 cache alone is ~6.75 GiB, more than a 6 GB card,
+  # so llama.cpp keeps much of the work on the CPU. q8_0 halves the cache
+  # (~3.4 GiB, close to lossless); q4_0 quarters it (~1.7 GiB, small quality
+  # loss, most visible on long-context recall). Both need --flash-attn on.
+  "qwen3-4b-kv-q8" => %{
+    name: "Qwen/Qwen3-4B-Instruct-2507",
+    path: "~/models/qwen3-4b-instruct-2507/Qwen_Qwen3-4B-Instruct-2507-Q5_K_M.gguf",
+    context_size: 49_152,
+    max_tokens: 16_384,
+    micro_batch_size: 512,
+    sampling: [temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0.0, presence_penalty: 1.0],
+    extra_args: ["--cache-type-k", "q8_0", "--cache-type-v", "q8_0"]
+  },
+  "qwen3-4b-kv-q4" => %{
+    name: "Qwen/Qwen3-4B-Instruct-2507",
+    path: "~/models/qwen3-4b-instruct-2507/Qwen_Qwen3-4B-Instruct-2507-Q5_K_M.gguf",
+    context_size: 49_152,
+    max_tokens: 16_384,
+    micro_batch_size: 512,
+    sampling: [temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0.0, presence_penalty: 1.0],
+    extra_args: ["--cache-type-k", "q4_0", "--cache-type-v", "q4_0"]
+  },
+
   # 35B MoE (3B active). Experts spill to system RAM; thinking disabled so
   # reasoning tokens don't eat the ToolLoop's max_tokens budget.
   #
