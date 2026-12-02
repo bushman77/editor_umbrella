@@ -231,7 +231,7 @@ defmodule EditorWeb.EditorLlm do
              tools: editor_tools(),
              tool_choice: tool_choice_for(question),
              workspace_root: cwd,
-             max_tool_rounds: 6,
+             max_tool_rounds: Llm.Settings.max_tool_rounds(),
              max_tokens: @tool_chat_max_tokens
            ) do
       {:ok,
