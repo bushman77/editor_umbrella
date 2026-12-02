@@ -69,4 +69,106 @@ defmodule Llm.BudgetTest do
 
     refute String.contains?(cut, String.duplicate("a", 21))
   end
+
+  describe "whole-request measurement" do
+    test "context_budget reserves the request's output and a safety margin" do
+      # 49,152 - 4,096 output - 983 (2% of the window)
+      assert Budget.context_budget(context_size: 49_152, max_tokens: 4_096) == 44_073
+      # Output never takes more than half the window; safety is at least 256.
+      assert Budget.context_budget(context_size: 8_192, max_tokens: 50_000) == 8_192 - 4_096 - 256
+    end
+
+    test "request_tokens counts contents, tool calls, schemas and template overhead" do
+      counter = &String.length/1
+      call = %{"id" => "c1", "function" => %{"name" => "x", "arguments" => "{}"}}
+
+      messages = [
+        %{role: "user", content: String.duplicate("a", 100)},
+        %{"role" => "assistant", "content" => nil, "tool_calls" => [call]},
+        %{role: "tool", tool_call_id: "c1", content: String.duplicate("b", 50)}
+      ]
+
+      tools = [%{type: "function", function: %{name: "x"}}]
+      no_tools = Budget.request_tokens(messages, [], counter: counter)
+
+      assert no_tools == 32 + 3 * 8 + 100 + 50 + String.length(Jason.encode!([call]))
+
+      assert Budget.request_tokens(messages, tools, counter: counter) ==
+               no_tools + 200 + String.length(Jason.encode!(tools))
+    end
+
+    test "estimate_tokens is conservative" do
+      assert Budget.estimate_tokens("") == 0
+      assert Budget.estimate_tokens(String.duplicate("x", 300)) == 110
+    end
+  end
+
+  describe "allocate/2" do
+    test "each part gets its share, then unused room flows to parts still short" do
+      assert Budget.allocate(1_000,
+               history: {100, 0.2},
+               buffers: {900, 0.5},
+               snippets: {900, 0.3}
+             ) ==
+               [history: 100, buffers: 600, snippets: 300]
+    end
+
+    test "never hands out more than is available or than a part wants" do
+      parts = [history: {50, 0.5}, buffers: {50, 0.5}]
+      assert Budget.allocate(1_000, parts) == [history: 50, buffers: 50]
+      assert Budget.allocate(0, parts) == [history: 0, buffers: 0]
+      assert Budget.allocate(-5, parts) == [history: 0, buffers: 0]
+    end
+  end
+
+  describe "Llm.TokenCount" do
+    test "falls back to the estimate when llama-server cannot tokenize" do
+      saved = Application.fetch_env(:llm, :port)
+      {:ok, socket} = :gen_tcp.listen(0, [])
+      {:ok, free_port} = :inet.port(socket)
+      :gen_tcp.close(socket)
+      Application.put_env(:llm, :port, free_port)
+
+      on_exit(fn ->
+        :ets.delete(:llm_token_counts, :retry_at)
+
+        case saved do
+          {:ok, port} -> Application.put_env(:llm, :port, port)
+          :error -> Application.delete_env(:llm, :port)
+        end
+      end)
+
+      text = "defmodule Unreachable do end #{System.unique_integer()}"
+      assert Llm.TokenCount.count(text) == Budget.estimate_tokens(text)
+      refute Llm.TokenCount.exact_available?()
+      assert Llm.TokenCount.count("") == 0
+    end
+  end
+
+  describe "first_request_allocation/3" do
+    test "keeps two fifths free for tool rounds and splits the rest 15/55/30" do
+      # 126_168 * 3/5 = 75_700, minus 5_700 fixed = 70_000 to share.
+      assert Budget.first_request_allocation(126_168, 5_700,
+               history: 12_000,
+               buffers: 48_000,
+               snippets: 42_056
+             ) == [history: 10_500, buffers: 38_500, snippets: 21_000]
+    end
+
+    test "room a part does not need goes to the others" do
+      assert Budget.first_request_allocation(126_168, 5_700,
+               history: 0,
+               buffers: 0,
+               snippets: 42_056
+             ) == [history: 0, buffers: 0, snippets: 42_056]
+    end
+
+    test "fixed parts larger than the room leave nothing to share" do
+      assert Budget.first_request_allocation(10_000, 9_000,
+               history: 1_000,
+               buffers: 1_000,
+               snippets: 1_000
+             ) == [history: 0, buffers: 0, snippets: 0]
+    end
+  end
 end

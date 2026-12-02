@@ -11,6 +11,8 @@ defmodule EditorWeb.EditorLlm do
   # (question + answer each), within a character cap.
   @history_recent_messages 12
   @history_max_chars 12_000
+  # Section titles and labels in the user message, outside the allocated parts.
+  @section_header_chars 1_000
 
   # Questions containing any of these force a tool call on the first round.
   # ToolLoop drops back to "auto" after that round.
@@ -202,21 +204,44 @@ defmodule EditorWeb.EditorLlm do
     # message and the tool schemas rendered after it stay byte-identical, and
     # history only grows at the end, so llama-server's prompt cache can reuse
     # the shared prefix instead of re-reading thousands of tokens.
+    git_context = git_context_section(assigns)
+    related_context = related_context_section(assigns)
+    intent = intent_contract(question, selected_file)
+
+    # One allocation for the whole first request: history, open buffers and
+    # retrieved snippets share what the fixed parts leave, and two fifths of
+    # the budget stay free for tool rounds.
     history = history_messages(assigns)
-    history_chars = Llm.ConversationHistory.char_count(history)
     open_files = cached_open_files(Map.get(assigns, :workspace_root) || cwd)
-    buffer_context = editor_buffer_context(open_files) || ""
+    prompt_chars = Llm.Budget.prompt_char_budget(max_tokens: @tool_chat_max_tokens)
+
+    fixed_chars =
+      Enum.sum_by(
+        [system_message, git_context, related_context, intent, question],
+        &String.length/1
+      ) +
+        @section_header_chars
+
+    allocation =
+      Llm.Budget.first_request_allocation(prompt_chars, fixed_chars,
+        history: Llm.ConversationHistory.char_count(history),
+        buffers: open_files_wanted_chars(open_files),
+        snippets: div(prompt_chars, 3)
+      )
+
+    history = Llm.ConversationHistory.prompt_messages(history, max_chars: allocation[:history])
+    buffer_context = editor_buffer_context(open_files, allocation[:buffers]) || ""
 
     user_message = """
     Current workspace root: #{cwd}
     Selected file: #{selected_file || "(none)"}
     Today's date: #{NaiveDateTime.local_now() |> NaiveDateTime.to_date() |> Date.to_iso8601()}
 
-    #{git_context_section(assigns)}
-    #{related_context_section(assigns)}
+    #{git_context}
+    #{related_context}
     #{buffer_context}
-    #{retrieved_snippets_section(cwd, selected_file, question, buffer_context, history_chars, open_files)}
-    #{intent_contract(question, selected_file)}
+    #{retrieved_snippets_section(cwd, selected_file, question, open_files, allocation[:snippets])}
+    #{intent}
     User question:
     #{question}
     """
@@ -588,16 +613,14 @@ defmodule EditorWeb.EditorLlm do
   end
 
   # Earlier turns of this conversation (questions and final answers), oldest
-  # first. Capped at an eighth of the prompt budget so open buffers, retrieved
-  # snippets and tool results keep most of the window. History must never
-  # block a request, so any failure just means no history.
+  # first, up to @history_max_chars. The first-request allocation may trim it
+  # further. History must never block a request, so any failure just means
+  # no history.
   defp history_messages(%{llm_conversation_id: conversation_id})
        when is_binary(conversation_id) do
-    budget = Llm.Budget.prompt_char_budget(max_tokens: @tool_chat_max_tokens)
-
     conversation_id
     |> Llm.Conversation.recent_messages(@history_recent_messages, include_assistant?: true)
-    |> Llm.ConversationHistory.prompt_messages(max_chars: min(@history_max_chars, div(budget, 8)))
+    |> Llm.ConversationHistory.prompt_messages(max_chars: @history_max_chars)
   rescue
     _error -> []
   catch
@@ -680,17 +703,27 @@ defmodule EditorWeb.EditorLlm do
     open_file_paths_for_context(cached_paths, open_tabs)
   end
 
-  defp editor_buffer_context(open_files) do
+  defp editor_buffer_context(open_files, max_chars) do
     case open_files do
       [] -> nil
-      opened_files -> cached_open_files_prompt(opened_files)
+      _opened_files when max_chars <= 0 -> nil
+      opened_files -> cached_open_files_prompt(opened_files, max_chars)
     end
   end
 
-  defp cached_open_files_prompt(cached_open_files) do
+  # Buffer characters the prompt would hold with no allocation limit.
+  defp open_files_wanted_chars(open_files) do
+    open_files
+    |> Enum.reduce(0, fn opened_file, acc ->
+      acc + min(String.length(opened_file.content), @llm_open_file_max_chars)
+    end)
+    |> min(@llm_open_file_total_max_chars)
+  end
+
+  defp cached_open_files_prompt(cached_open_files, max_chars) do
     files =
       cached_open_files
-      |> open_files_for_prompt()
+      |> open_files_for_prompt(max_chars)
       |> Enum.map_join(
         "\n\n",
         &format_cached_open_file/1
@@ -704,15 +737,15 @@ defmodule EditorWeb.EditorLlm do
     """
   end
 
-  defp open_files_for_prompt(cached_open_files) do
+  defp open_files_for_prompt(cached_open_files, total_max_chars) do
     cached_open_files
     |> Enum.reduce_while({[], 0}, fn opened_file, {files, total_chars} ->
-      remaining_chars = open_files_total_max_chars() - total_chars
+      remaining_chars = total_max_chars - total_chars
 
       if remaining_chars <= 0 do
         {:halt, {files, total_chars}}
       else
-        max_chars = min(open_file_max_chars(), remaining_chars)
+        max_chars = min(@llm_open_file_max_chars, remaining_chars)
         content = Llm.Prompts.truncate_content(opened_file.content, max_chars)
         prompt_file = %{opened_file | content: content}
 
@@ -723,33 +756,10 @@ defmodule EditorWeb.EditorLlm do
     |> Enum.reverse()
   end
 
-  # Open buffers get at most half of the model's prompt budget so tool
-  # results still fit. With a 16k window that is ~14k chars, with 49k ~70k.
-  defp open_files_total_max_chars do
-    budget = Llm.Budget.prompt_char_budget(max_tokens: @tool_chat_max_tokens)
-    min(@llm_open_file_total_max_chars, div(budget, 2))
-  end
-
-  defp open_file_max_chars do
-    min(@llm_open_file_max_chars, open_files_total_max_chars())
-  end
-
   # Function bodies from elsewhere in the project that match the question,
-  # so the model often needs no tool round at all. Gets the room left after
-  # open buffers, capped at a third of the budget so tool results still fit.
-  # Retrieval failures never block the request.
-  defp retrieved_snippets_section(
-         cwd,
-         selected_file,
-         question,
-         buffer_context,
-         history_chars,
-         open_files
-       ) do
-    budget = Llm.Budget.prompt_char_budget(max_tokens: @tool_chat_max_tokens)
-    third = div(budget, 3)
-    max_chars = min(third, budget - third - String.length(buffer_context) - history_chars)
-
+  # so the model often needs no tool round at all. `max_chars` comes from
+  # the first-request allocation. Retrieval failures never block the request.
+  defp retrieved_snippets_section(cwd, selected_file, question, open_files, max_chars) do
     with true <- max_chars >= 1_500,
          {:ok, text} when text != "" <-
            Llm.Rag.snippet_context(cwd, selected_file, question,

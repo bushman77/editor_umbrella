@@ -13,6 +13,15 @@ defmodule Llm.Budget do
     * `:max_tokens` - output tokens to reserve when the caller passes none
     * `:prompt_overhead_tokens` - system rules + tool schemas (default 3_000)
     * `:tool_result_max_chars` - explicit cap for one tool result
+
+  ## Whole-request measurement
+
+  `request_tokens/3` measures everything llama-server will see: every
+  message's content, assistant tool calls, tool results, the tool schemas and
+  an allowance for the chat template's role markers. Content is counted with
+  the counter you pass (`Llm.TokenCount.count/1` gives exact counts from
+  llama-server's `/tokenize`); the template allowance is always an estimate.
+  `context_budget/1` is the number it must stay under.
   """
 
   @chars_per_token 3
@@ -21,6 +30,139 @@ defmodule Llm.Budget do
   @default_overhead_tokens 3_000
   @min_prompt_chars 4_000
   @min_tool_result_chars 2_000
+
+  # Qwen's template wraps each message in `<|im_start|>role\n ... <|im_end|>\n`
+  # (about 5 tokens); 8 leaves room for tool-call wrappers.
+  @message_overhead_tokens 8
+  # Instructions the template puts around the tool schemas.
+  @tools_overhead_tokens 200
+  @request_overhead_tokens 32
+  # Estimates are inflated by 11/10; exact counts are not. Integer math keeps
+  # the result exact (300 characters is 110 tokens, not 111).
+  @estimate_margin_num 11
+  @estimate_margin_den 10
+  # Share of the first request's room kept free for tool rounds (2/5).
+  @tool_round_share_num 2
+  @tool_round_share_den 5
+  # Kept free below the context size, beyond the reserved output.
+  @min_safety_tokens 256
+
+  @type counter :: (String.t() -> non_neg_integer())
+
+  @doc """
+  Conservative token estimate for text: 3 characters per token plus 10%.
+  Source code and English both average more than 3 characters per token.
+  """
+  @spec estimate_tokens(String.t()) :: non_neg_integer()
+  def estimate_tokens(text) when is_binary(text) do
+    divisor = @chars_per_token * @estimate_margin_den
+    div(String.length(text) * @estimate_margin_num + divisor - 1, divisor)
+  end
+
+  @doc """
+  Tokens the prompt may use: the context size minus the reserved output and
+  a safety margin (2% of the window, at least 256 tokens).
+
+  Options: `:context_size`, `:max_tokens` (the request's own output limit,
+  never more than half the window). Missing options fall back to config.
+  """
+  @spec context_budget(keyword()) :: pos_integer()
+  def context_budget(opts \\ []) do
+    context = option(opts, :context_size, :context_size, @default_context_size)
+    output = option(opts, :max_tokens, :max_tokens, @default_max_tokens)
+    reserved = min(output, div(context, 2))
+    safety = max(div(context, 50), @min_safety_tokens)
+
+    max(context - reserved - safety, 1)
+  end
+
+  @doc """
+  Tokens a chat request will occupy: message contents, assistant tool calls,
+  tool schemas, plus template allowances. `:counter` counts content tokens
+  (default `estimate_tokens/1`).
+  """
+  @spec request_tokens([map()], [map()], keyword()) :: non_neg_integer()
+  def request_tokens(messages, tools \\ [], opts \\ [])
+      when is_list(messages) and is_list(tools) do
+    counter = Keyword.get(opts, :counter, &estimate_tokens/1)
+
+    tools_tokens =
+      if tools == [], do: 0, else: @tools_overhead_tokens + counter.(Jason.encode!(tools))
+
+    @request_overhead_tokens + tools_tokens +
+      Enum.reduce(messages, 0, fn message, acc -> acc + message_tokens(message, counter) end)
+  end
+
+  @doc "Tokens one chat message occupies, template allowance included."
+  @spec message_tokens(map(), counter()) :: non_neg_integer()
+  def message_tokens(message, counter \\ &estimate_tokens/1) when is_map(message) do
+    content =
+      case field(message, :content) do
+        text when is_binary(text) -> counter.(text)
+        _none -> 0
+      end
+
+    tool_calls =
+      case field(message, :tool_calls) do
+        [_ | _] = calls -> counter.(Jason.encode!(calls))
+        _none -> 0
+      end
+
+    @message_overhead_tokens + content + tool_calls
+  end
+
+  @doc """
+  Splits `available` characters between parts of a prompt. Each part asks
+  for `{wanted, share}`: it first gets up to `share` of the total (and never
+  more than it wants); room a part leaves unused then goes to the parts
+  still short, in the order given.
+  """
+  @spec allocate(non_neg_integer(), keyword({non_neg_integer(), number()})) ::
+          keyword(non_neg_integer())
+  def allocate(available, parts) when is_integer(available) and is_list(parts) do
+    available = max(available, 0)
+
+    first =
+      Enum.map(parts, fn {name, {wanted, share}} ->
+        {name, min(wanted, floor(available * share))}
+      end)
+
+    leftover = available - Enum.reduce(first, 0, fn {_name, given}, acc -> acc + given end)
+
+    {result, _left} =
+      Enum.map_reduce(first, leftover, fn {name, given}, left ->
+        {wanted, _share} = Keyword.fetch!(parts, name)
+        extra = min(max(wanted - given, 0), left)
+        {{name, given + extra}, left - extra}
+      end)
+
+    result
+  end
+
+  @doc """
+  Splits the first request of a tool-loop turn between conversation history,
+  open editor buffers and retrieved snippets, in characters.
+
+  Two fifths of `prompt_chars` stay free for tool rounds. `fixed_chars` (the
+  system message, the question and the section headers) comes out of the
+  rest, and what remains is shared 15/55/30 between history, buffers and
+  snippets. `wanted` gives each part's size if it got everything it asks for;
+  room a part does not need goes to the others.
+  """
+  @spec first_request_allocation(pos_integer(), non_neg_integer(), keyword(non_neg_integer())) ::
+          keyword(non_neg_integer())
+  def first_request_allocation(prompt_chars, fixed_chars, wanted)
+      when is_integer(prompt_chars) and is_integer(fixed_chars) and is_list(wanted) do
+    available =
+      div(prompt_chars * (@tool_round_share_den - @tool_round_share_num), @tool_round_share_den) -
+        fixed_chars
+
+    allocate(available,
+      history: {Keyword.get(wanted, :history, 0), 0.15},
+      buffers: {Keyword.get(wanted, :buffers, 0), 0.55},
+      snippets: {Keyword.get(wanted, :snippets, 0), 0.30}
+    )
+  end
 
   @doc """
   Characters available for variable prompt content (open buffers, retrieved
@@ -77,6 +219,8 @@ defmodule Llm.Budget do
       text
     end
   end
+
+  defp field(message, key), do: Map.get(message, key) || Map.get(message, Atom.to_string(key))
 
   defp option(opts, key, config_key, default) do
     case Keyword.get(opts, key) do

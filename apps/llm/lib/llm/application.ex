@@ -18,7 +18,8 @@ defmodule Llm.Application do
     [
       {Llm.ConversationStore, []},
       {Llm.Conversation, []},
-      {Llm.ProjectMemory.Cache, []}
+      {Llm.ProjectMemory.Cache, []},
+      {Llm.TokenCount, []}
     ] ++ llama_server_child_specs()
   end
 

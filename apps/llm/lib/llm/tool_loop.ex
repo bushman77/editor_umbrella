@@ -11,11 +11,19 @@ defmodule Llm.ToolLoop do
     5. Send the updated conversation back to Qwen.
     6. Repeat until final content or max tool rounds is reached.
 
-  This module does not directly know about editor files yet. Editor-specific
-  tools should be added behind `Llm.ToolRouter`.
+  Before every inference the whole request is measured against the model's
+  context budget (`Llm.Budget.context_budget/1`) and, when it would not fit,
+  shrunk by `Llm.ToolLoop.Compaction`. If even that cannot make room, the loop
+  stops using tools and answers from what it already has.
+
+  Options beyond `Llm.Client`'s: `:max_tool_rounds`, `:workspace_root`,
+  `:client` (a module with `chat_completion/2`, for tests) and
+  `:token_counter` (default `Llm.TokenCount.count/1`).
   """
 
   require Logger
+
+  alias Llm.ToolLoop.Compaction
 
   @default_max_rounds 4
   @default_max_tokens 1_024
@@ -37,6 +45,7 @@ defmodule Llm.ToolLoop do
       |> Keyword.put_new(:max_tokens, @default_max_tokens)
       |> Keyword.put_new(:stop, Llm.ModelOutput.loop_stop_sequences())
       |> put_llm_chat_defaults()
+      |> Keyword.put(:prefix_length, length(messages))
 
     Llm.ToolRouter.with_workspace_root(Keyword.get(opts, :workspace_root), fn ->
       do_run(messages, opts, 0, max_rounds)
@@ -63,6 +72,17 @@ defmodule Llm.ToolLoop do
   end
 
   defp do_run(messages, opts, round, max_rounds) do
+    case fit_budget(messages, opts, Keyword.get(opts, :tools, [])) do
+      {:ok, messages, opts} ->
+        infer(messages, opts, round, max_rounds)
+
+      {:over_budget, messages, opts} ->
+        Logger.warning("Context full after compaction; answering without more tools")
+        finalize_from_context(messages, opts, :context_full)
+    end
+  end
+
+  defp infer(messages, opts, round, max_rounds) do
     Logger.debug(
       "ToolLoop round=#{round}/#{max_rounds} " <>
         "tool_choice=#{inspect(Keyword.get(opts, :tool_choice))} " <>
@@ -70,15 +90,18 @@ defmodule Llm.ToolLoop do
         "messages=#{length(messages)}"
     )
 
-    case Llm.Client.chat_completion(messages, opts) do
+    case client(opts).chat_completion(messages, opts) do
       {:ok, %{tool_calls: [_ | _] = tool_calls} = completion} ->
+        log_usage(completion, round)
         Logger.debug("Qwen requested #{length(tool_calls)} tool call(s)")
 
-        with {:ok, next_messages} <- append_tool_results(messages, completion, tool_calls) do
+        with {:ok, next_messages} <-
+               append_tool_results(messages, completion, tool_calls, opts) do
           do_run(next_messages, opts_after_tool_round(opts), round + 1, max_rounds)
         end
 
       {:ok, %{content: content} = completion} when is_binary(content) ->
+        log_usage(completion, round)
         handle_text_completion(messages, completion, content, opts, round, max_rounds)
 
       {:ok, completion} ->
@@ -89,6 +112,41 @@ defmodule Llm.ToolLoop do
     end
   end
 
+  # Measures the whole request and compacts it when needed. Dropped history
+  # shortens the prefix, so the new length travels on in `opts`.
+  defp fit_budget(messages, opts, tools) do
+    budget = Llm.Budget.context_budget(max_tokens: Keyword.get(opts, :max_tokens))
+
+    {status, messages, report} =
+      Compaction.fit(messages,
+        budget: budget,
+        counter: Keyword.get(opts, :token_counter, &Llm.TokenCount.count/1),
+        tools: tools,
+        prefix_length: Keyword.get(opts, :prefix_length, length(messages))
+      )
+
+    if report.compacted_results + report.dropped_history > 0 do
+      Logger.info(
+        "Compacted request from ~#{report.tokens_before} to ~#{report.tokens_after} tokens " <>
+          "(budget #{budget}): #{report.compacted_results} tool result(s) shortened, " <>
+          "#{report.dropped_history} history turn(s) dropped"
+      )
+    end
+
+    {status, messages, Keyword.put(opts, :prefix_length, report.prefix_length)}
+  end
+
+  # llama-server reports the prompt tokens it actually processed; logging it
+  # beside our estimate shows how far the estimate is from the truth.
+  defp log_usage(%{raw: %{"usage" => %{"prompt_tokens" => prompt_tokens}}}, round)
+       when is_integer(prompt_tokens) do
+    Logger.info("ToolLoop round #{round}: server counted #{prompt_tokens} prompt tokens")
+  end
+
+  defp log_usage(_completion, _round), do: :ok
+
+  defp client(opts), do: Keyword.get(opts, :client, Llm.Client)
+
   # The server returned text. It may be a final answer, or a tool call that
   # llama.cpp failed to parse (more common with low-bit quants).
   defp handle_text_completion(messages, completion, content, opts, round, max_rounds) do
@@ -98,7 +156,8 @@ defmodule Llm.ToolLoop do
 
       text_completion = %{completion | message: nil, tool_calls: tool_calls}
 
-      with {:ok, next_messages} <- append_tool_results(messages, text_completion, tool_calls) do
+      with {:ok, next_messages} <-
+             append_tool_results(messages, text_completion, tool_calls, opts) do
         do_run(next_messages, opts_after_tool_round(opts), round + 1, max_rounds)
       end
     else
@@ -118,15 +177,16 @@ defmodule Llm.ToolLoop do
     end
   end
 
-  defp append_tool_results(messages, completion, tool_calls) do
+  defp append_tool_results(messages, completion, tool_calls, opts) do
     assistant_message = assistant_message_for_completion(completion)
+    limit = Llm.Budget.tool_result_char_limit(max_tokens: Keyword.get(opts, :max_tokens))
 
     tool_messages =
       Enum.map(tool_calls, fn tool_call ->
         tool_call
         |> execute_tool_call()
         |> annotate_tool_result()
-        |> tool_result_message(tool_call)
+        |> tool_result_message(tool_call, limit)
       end)
 
     {:ok, messages ++ [assistant_message] ++ tool_messages}
@@ -198,10 +258,10 @@ defmodule Llm.ToolLoop do
 
   # Tool results are capped so one large file read cannot overflow the
   # model's context window (editor_read_file allows up to 200 KB).
-  defp tool_result_message(result, tool_call) do
+  defp tool_result_message(result, tool_call, limit) do
     tool_call
     |> Llm.Client.tool_result_message(result)
-    |> Map.update!(:content, &Llm.Budget.truncate(&1, Llm.Budget.tool_result_char_limit()))
+    |> Map.update!(:content, &Llm.Budget.truncate(&1, limit))
   end
 
   defp opts_after_tool_round(opts) do
@@ -223,18 +283,24 @@ defmodule Llm.ToolLoop do
   thousands of characters back, and small models otherwise answer whatever
   they were investigating last instead of what was asked.
   """
-  @spec final_answer_instruction([message()], pos_integer()) :: String.t()
-  def final_answer_instruction(messages, max_rounds) when is_list(messages) do
+  @spec final_answer_instruction([message()], pos_integer() | :context_full) :: String.t()
+  def final_answer_instruction(messages, reason) when is_list(messages) do
     question_section =
       case original_question(messages) do
         nil -> ""
         question -> "\nThe question you must answer:\n#{question}\n"
       end
 
+    why =
+      case reason do
+        :context_full -> "The context window is full, so no more tool results fit."
+        max_rounds -> "You have reached the maximum tool-call round limit of #{max_rounds}."
+      end
+
     """
     Stop using tools now.
 
-    You have reached the maximum tool-call round limit of #{max_rounds}.
+    #{why}
     #{question_section}
     Answer that question directly, using only the tool results and conversation context already available.
     If the gathered context is incomplete, say exactly what is missing.
@@ -284,13 +350,15 @@ defmodule Llm.ToolLoop do
   defp message_role(message), do: Map.get(message, :role) || Map.get(message, "role")
   defp message_content(message), do: Map.get(message, :content) || Map.get(message, "content")
 
-  defp finalize_from_context(messages, opts, max_rounds) do
+  # `reason` is the round limit that was hit, or `:context_full`. The final
+  # request carries no tool schemas, which frees their tokens too.
+  defp finalize_from_context(messages, opts, stop_reason) do
     final_messages =
       messages ++
         [
           %{
             role: "user",
-            content: final_answer_instruction(messages, max_rounds)
+            content: final_answer_instruction(messages, stop_reason)
           }
         ]
 
@@ -299,15 +367,24 @@ defmodule Llm.ToolLoop do
       |> Keyword.drop([:tools, :tool_choice])
       |> Keyword.put(:max_tokens, Keyword.get(opts, :max_tokens, 1_024))
 
-    case Llm.Client.chat_completion(final_messages, final_opts) do
-      {:ok, %{content: content} = completion} when is_binary(content) ->
-        final_answer(completion, content)
+    with {:ok, final_messages, final_opts} <- fit_final(final_messages, final_opts) do
+      case client(final_opts).chat_completion(final_messages, final_opts) do
+        {:ok, %{content: content} = completion} when is_binary(content) ->
+          final_answer(completion, content)
 
-      {:ok, completion} ->
-        {:ok, completion}
+        {:ok, completion} ->
+          {:ok, completion}
 
-      {:error, reason} ->
-        {:error, {:max_tool_rounds_exceeded, max_rounds, reason}}
+        {:error, reason} ->
+          {:error, {:max_tool_rounds_exceeded, stop_reason, reason}}
+      end
+    end
+  end
+
+  defp fit_final(messages, opts) do
+    case fit_budget(messages, opts, []) do
+      {:ok, messages, opts} -> {:ok, messages, opts}
+      {:over_budget, _messages, _opts} -> {:error, {:context_overflow, :after_compaction}}
     end
   end
 end
