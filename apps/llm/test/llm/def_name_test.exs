@@ -19,11 +19,11 @@ defmodule Llm.DefNameTest do
   test "ContextBuilder records guarded and bodiless public functions by name" do
     functions = Llm.ContextBuilder.analyze_file(@source).public_functions
 
-    assert :plain in functions
-    assert :guarded in functions
-    assert :with_default in functions
-    refute :when in functions
-    refute :private in functions
+    assert "plain" in functions
+    assert "guarded" in functions
+    assert "with_default" in functions
+    refute "when" in functions
+    refute "private" in functions
   end
 
   test "ProjectMemory.Builder records guarded functions by name, not as when" do

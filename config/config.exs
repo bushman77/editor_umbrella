@@ -14,6 +14,10 @@ import_config "llama.exs"
 config :editor,
   ecto_repos: [Editor.Repo]
 
+# The llm app reads the persistent project index through this module
+# (Llm.ProjectIndex behaviour); llm itself has no database dependency.
+config :llm, project_index: Editor.ProjectIndex
+
 # Configures the mailer
 #
 # By default it uses the "Local" adapter which stores the emails

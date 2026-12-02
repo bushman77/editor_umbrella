@@ -47,7 +47,7 @@ defmodule Llm.SourceAnalysisTest do
       end
 
       assert Enum.all?(analysis.referenced_modules, &is_binary/1)
-      assert analysis.public_functions == [:run, :dock]
+      assert analysis.public_functions == ["run", "dock"]
       assert analysis.diagnostics == []
     end
 
@@ -63,7 +63,7 @@ defmodule Llm.SourceAnalysisTest do
 
       assert analysis.defined_modules == ["Core.Universe.Hub"]
       assert "Core.Universe.Hub.Child" in analysis.referenced_modules
-      assert :run in analysis.public_functions
+      assert "run" in analysis.public_functions
     end
   end
 
@@ -131,7 +131,7 @@ defmodule Llm.SourceAnalysisTest do
         """)
 
       assert analysis.referenced_modules == ["Jobs.Worker"]
-      assert analysis.public_functions == [:run]
+      assert analysis.public_functions == ["run"]
     end
   end
 
@@ -205,7 +205,7 @@ defmodule Llm.SourceAnalysisTest do
         end
         """)
 
-      assert analysis.public_functions == [:alias]
+      assert analysis.public_functions == ["alias"]
       assert analysis.diagnostics == []
     end
   end

@@ -696,7 +696,8 @@ defmodule LlmTest do
         String.contains?(chunk.content, "def handle_info")
       end)
 
-    assert handle_info_chunk.metadata.chunk_strategy == :function
+    assert handle_info_chunk.metadata.chunk_strategy == "symbol"
+    assert handle_info_chunk.metadata.symbol == "handle_info/2"
     assert handle_info_chunk.content =~ "@impl true"
     assert handle_info_chunk.content =~ "users = Presence.list(@topic)"
     assert handle_info_chunk.content =~ "{:noreply, socket}"

@@ -11,14 +11,13 @@ defmodule Llm.ProjectMemory.Cache do
 
   alias Llm.ProjectMemory
   alias Llm.ProjectMemory.Builder
-  alias Llm.Prompts
 
   @name __MODULE__
-  @default_max_files 200
 
   @type cache_opts :: [
           project_id: String.t(),
-          max_files: pos_integer(),
+          max_files: pos_integer() | nil,
+          max_file_bytes: pos_integer(),
           chunk_lines: pos_integer(),
           chunk_overlap: non_neg_integer()
         ]
@@ -111,7 +110,7 @@ defmodule Llm.ProjectMemory.Cache do
 
   defp cache_opts_signature(opts) do
     opts
-    |> Keyword.take([:project_id, :max_files, :chunk_lines, :chunk_overlap])
+    |> Keyword.take([:project_id, :max_files, :max_file_bytes, :chunk_lines, :chunk_overlap])
     |> Enum.sort()
   end
 
@@ -119,26 +118,13 @@ defmodule Llm.ProjectMemory.Cache do
     if File.dir?(expanded_root) do
       signature =
         expanded_root
-        |> Prompts.list_files_recursive()
-        |> Enum.filter(&Prompts.wanted_file?/1)
-        |> Enum.take(Keyword.get(opts, :max_files, @default_max_files))
-        |> Enum.map(&file_signature(expanded_root, &1))
+        |> Llm.ProjectFiles.list(Keyword.take(opts, [:max_files, :max_file_bytes]))
+        |> Map.fetch!(:files)
+        |> Enum.map(&{&1.relative, &1.size, &1.mtime})
 
       {:ok, signature}
     else
       {:error, "Root path is not a directory: #{expanded_root}"}
-    end
-  end
-
-  defp file_signature(expanded_root, path) do
-    relative_path = Path.relative_to(path, expanded_root)
-
-    case File.stat(path, time: :posix) do
-      {:ok, stat} ->
-        {relative_path, stat.size, stat.mtime}
-
-      {:error, reason} ->
-        {relative_path, {:error, reason}}
     end
   end
 end

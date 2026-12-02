@@ -11,7 +11,10 @@ defmodule Editor.Application do
       Editor.Repo,
       {DNSCluster, query: Application.get_env(:editor, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Editor.PubSub},
-      Editor.OpenFileCache
+      Editor.OpenFileCache,
+      # Project index: one background run per root, tracked by root path.
+      {Registry, keys: :unique, name: Editor.ProjectIndex.Registry},
+      {Task.Supervisor, name: Editor.ProjectIndex.TaskSupervisor}
       # Start a worker by calling: Editor.Worker.start_link(arg)
       # {Editor.Worker, arg}
     ]

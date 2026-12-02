@@ -206,15 +206,16 @@ defmodule Llm.ContextBuilder do
       run_rg_paths(["-l", "use #{short_name}", root_path])
   end
 
-  @spec find_function_caller_paths(String.t(), atom(), String.t()) :: [String.t()]
+  @spec find_function_caller_paths(String.t(), atom() | String.t(), String.t()) :: [String.t()]
   def find_function_caller_paths(module_name, function_name, root_path)
-      when is_binary(module_name) and is_atom(function_name) and is_binary(root_path) do
+      when is_binary(module_name) and (is_atom(function_name) or is_binary(function_name)) and
+             is_binary(root_path) do
     short_name =
       module_name
       |> String.split(".")
       |> List.last()
 
-    function_string = Atom.to_string(function_name)
+    function_string = to_string(function_name)
 
     run_rg_paths(["-l", "#{module_name}.#{function_string}", root_path]) ++
       run_rg_paths(["-l", "#{short_name}.#{function_string}", root_path])

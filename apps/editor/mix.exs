@@ -36,6 +36,9 @@ defmodule Editor.MixProject do
   # Type `mix help deps` for examples and options.
   defp deps do
     [
+      # Source analysis and chunking for the project index. llm never
+      # depends on editor, so this cannot form a cycle.
+      {:llm, in_umbrella: true},
       {:dns_cluster, "~> 0.2.0"},
       {:phoenix_pubsub, "~> 2.1"},
       {:decimal, "~> 3.1", override: true},

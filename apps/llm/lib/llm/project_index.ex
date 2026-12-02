@@ -1,0 +1,130 @@
+defmodule Llm.ProjectIndex do
+  @moduledoc """
+  The port to the persistent project index.
+
+  llm has no database. The index is stored and maintained by another app
+  (the editor app's `Editor.ProjectIndex`), configured at run time:
+
+      config :llm, project_index: Editor.ProjectIndex
+
+  This module defines the callbacks that store implements, and calls it.
+  With no store configured, or when the store fails, every call returns
+  `{:error, :unavailable}` or `{:error, {:store_failed, message}}`, so
+  callers can say the index is unavailable instead of guessing. Results are
+  plain maps; names are strings.
+  """
+
+  require Logger
+
+  @type root :: String.t()
+
+  @type status :: %{
+          root: String.t(),
+          status: String.t(),
+          eligible_files: non_neg_integer(),
+          indexed_files: non_neg_integer(),
+          failed_files: non_neg_integer(),
+          skipped_files: non_neg_integer(),
+          modules: non_neg_integer(),
+          symbols: non_neg_integer(),
+          chunks: non_neg_integer(),
+          branch: String.t() | nil,
+          head_sha: String.t() | nil,
+          last_indexed_at: DateTime.t() | nil,
+          last_error: String.t() | nil
+        }
+
+  @type module_hit :: %{
+          name: String.t(),
+          kind: String.t(),
+          path: String.t(),
+          line: pos_integer() | nil,
+          end_line: pos_integer() | nil,
+          moduledoc: String.t() | nil,
+          behaviours: [String.t()],
+          uses: [String.t()],
+          struct_fields: [String.t()] | nil,
+          types: [map()],
+          completeness: String.t(),
+          file_status: String.t()
+        }
+
+  @type symbol_hit :: %{
+          module: String.t(),
+          name: String.t(),
+          arity: non_neg_integer(),
+          arities: [non_neg_integer()],
+          kind: String.t(),
+          visibility: String.t(),
+          clauses: [map()],
+          spec: String.t() | nil,
+          doc: String.t() | nil,
+          impl: String.t() | nil,
+          delegate_to: String.t() | nil,
+          path: String.t(),
+          start_line: pos_integer() | nil,
+          def_line: pos_integer() | nil,
+          end_line: pos_integer() | nil
+        }
+
+  @type error :: {:error, :unavailable | :not_indexed | {:store_failed, String.t()} | term()}
+
+  @doc "Coverage and freshness of the index for `root`."
+  @callback status(root()) :: {:ok, status()} | error()
+
+  @doc "Modules named exactly `name`."
+  @callback find_module(root(), name :: String.t()) :: {:ok, [module_hit()]} | error()
+
+  @doc """
+  Functions named `name`, optionally in `module` and callable with `arity`
+  (a function with defaults matches each arity it can be called with).
+  """
+  @callback find_symbols(
+              root(),
+              module :: String.t() | nil,
+              name :: String.t(),
+              arity :: non_neg_integer() | nil
+            ) :: {:ok, [symbol_hit()]} | error()
+
+  @doc "Every function of `module`, in source order."
+  @callback list_functions(root(), module :: String.t()) :: {:ok, [symbol_hit()]} | error()
+
+  @doc "The configured store module, or nil."
+  @spec store() :: module() | nil
+  def store, do: Application.get_env(:llm, :project_index)
+
+  @spec status(root()) :: {:ok, status()} | error()
+  def status(root), do: call(:status, [root])
+
+  @spec find_module(root(), String.t()) :: {:ok, [module_hit()]} | error()
+  def find_module(root, name), do: call(:find_module, [root, name])
+
+  @spec find_symbols(root(), String.t() | nil, String.t(), non_neg_integer() | nil) ::
+          {:ok, [symbol_hit()]} | error()
+  def find_symbols(root, module, name, arity \\ nil),
+    do: call(:find_symbols, [root, module, name, arity])
+
+  @spec list_functions(root(), String.t()) :: {:ok, [symbol_hit()]} | error()
+  def list_functions(root, module), do: call(:list_functions, [root, module])
+
+  # A store that raises or exits must not take the caller (often the tool
+  # loop) down; the failure is logged and returned.
+  defp call(function, args) do
+    case store() do
+      nil -> {:error, :unavailable}
+      module -> apply(module, function, args)
+    end
+  rescue
+    exception ->
+      Logger.error(
+        "Project index #{function} failed:\n" <>
+          Exception.format(:error, exception, __STACKTRACE__)
+      )
+
+      {:error, {:store_failed, Exception.message(exception)}}
+  catch
+    :exit, reason ->
+      Logger.error("Project index #{function} exited: #{inspect(reason, limit: 20)}")
+      {:error, {:store_failed, "exited: #{inspect(reason, limit: 5)}"}}
+  end
+end
