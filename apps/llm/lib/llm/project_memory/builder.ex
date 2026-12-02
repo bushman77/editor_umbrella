@@ -250,49 +250,16 @@ defmodule Llm.ProjectMemory.Builder do
     |> Enum.reverse()
   end
 
+  # Shared with ContextBuilder: resolves __MODULE__, nested and grouped
+  # aliases, and never raises on source it cannot parse or resolve.
   defp analyze_content(content, language) when language in ["elixir", "heex"] do
-    case Code.string_to_quoted(content) do
-      {:ok, ast} ->
-        {_ast, acc} =
-          Macro.prewalk(
-            ast,
-            %{defined_modules: [], referenced_modules: [], public_functions: []},
-            fn
-              {:defmodule, _, [{:__aliases__, _, parts}, _block]} = node, acc ->
-                {node, update_in(acc.defined_modules, &[Enum.join(parts, ".") | &1])}
+    analysis = Llm.SourceAnalysis.analyze(content)
 
-              {:alias, _, args} = node, acc ->
-                {node, update_in(acc.referenced_modules, &(extract_aliases(args) ++ &1))}
-
-              {:use, _, args} = node, acc ->
-                {node, update_in(acc.referenced_modules, &(extract_module_refs(args) ++ &1))}
-
-              {:import, _, args} = node, acc ->
-                {node, update_in(acc.referenced_modules, &(extract_module_refs(args) ++ &1))}
-
-              {:require, _, args} = node, acc ->
-                {node, update_in(acc.referenced_modules, &(extract_module_refs(args) ++ &1))}
-
-              {:def, _, [head | _]} = node, acc ->
-                case def_name(head) do
-                  nil -> {node, acc}
-                  name -> {node, update_in(acc.public_functions, &[Atom.to_string(name) | &1])}
-                end
-
-              node, acc ->
-                {node, acc}
-            end
-          )
-
-        %{
-          defined_modules: Enum.uniq(acc.defined_modules),
-          referenced_modules: Enum.uniq(acc.referenced_modules),
-          public_functions: Enum.uniq(acc.public_functions)
-        }
-
-      {:error, _reason} ->
-        %{defined_modules: [], referenced_modules: [], public_functions: []}
-    end
+    %{
+      defined_modules: analysis.defined_modules,
+      referenced_modules: analysis.referenced_modules,
+      public_functions: Enum.map(analysis.public_functions, &Atom.to_string/1)
+    }
   end
 
   defp analyze_content(_content, _language) do
@@ -357,29 +324,6 @@ defmodule Llm.ProjectMemory.Builder do
       String.contains?(content, "def #{symbol}") or String.contains?(content, "#{symbol}(")
     end)
   end
-
-  # A guarded head (`def name(args) when guard`) is wrapped in a `:when` node;
-  # matching `{name, _, _}` directly recorded every guarded function as "when".
-  defp def_name({:when, _, [head | _]}), do: def_name(head)
-  defp def_name({name, _, _args}) when is_atom(name), do: name
-  defp def_name(_head), do: nil
-
-  defp extract_aliases(args) do
-    args
-    |> List.wrap()
-    |> Enum.flat_map(&extract_module_refs/1)
-  end
-
-  defp extract_module_refs({:__aliases__, _, parts}), do: [Enum.join(parts, ".")]
-
-  defp extract_module_refs({:., _, [{:__aliases__, _, parts}, _name]}),
-    do: [Enum.join(parts, ".")]
-
-  defp extract_module_refs(list) when is_list(list) do
-    Enum.flat_map(list, &extract_module_refs/1)
-  end
-
-  defp extract_module_refs(_other), do: []
 
   defp ensure_within_root(path, root_path) do
     relative = Path.relative_to(path, root_path)

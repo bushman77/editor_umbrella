@@ -1,6 +1,8 @@
 defmodule EditorWeb.EditorLlm do
   @moduledoc false
 
+  require Logger
+
   import Phoenix.Component, only: [assign: 3, to_form: 2]
 
   @llm_open_file_max_chars 20_000
@@ -636,6 +638,10 @@ defmodule EditorWeb.EditorLlm do
     }
   end
 
+  # Runs in the LiveView process before the request starts, so a failure
+  # here must not take the page down. It is logged with its stacktrace (a
+  # defect to fix, not to hide) and the request goes ahead without the
+  # related-file preview.
   defp preview_context(assigns, question) when is_map(assigns) and is_binary(question) do
     open_files = open_file_paths_for_agent(assigns)
     related = related_files(assigns)
@@ -653,6 +659,20 @@ defmodule EditorWeb.EditorLlm do
         message_count: 1
       }
     }
+  rescue
+    exception ->
+      Logger.error(
+        "Could not build the LLM context preview; asking without it:\n" <>
+          Exception.format(:error, exception, __STACKTRACE__)
+      )
+
+      # Nothing here calls the helpers that may have raised.
+      %{
+        "mode" => if(is_binary(Map.get(assigns, :selected_file)), do: "file", else: "folder"),
+        "path" => Map.get(assigns, :selected_file) || Map.get(assigns, :cwd),
+        "question" => question,
+        "preview_error" => Exception.message(exception)
+      }
   end
 
   defp related_file_count(nil, related_files), do: length(related_files)
@@ -811,7 +831,7 @@ defmodule EditorWeb.EditorLlm do
          {:ok, content} <- File.read(path) do
       Llm.ContextBuilder.analyze_file(content)
     else
-      _ -> %{defined_modules: [], referenced_modules: [], public_functions: []}
+      _ -> Llm.SourceAnalysis.analyze("")
     end
   end
 
@@ -846,64 +866,11 @@ defmodule EditorWeb.EditorLlm do
     end
   end
 
+  # Remote calls (`Mod.fun`), with aliases and `__MODULE__` resolved the
+  # same way ContextBuilder resolves them. Never raises.
   defp remote_calls_in_content(content) when is_binary(content) do
-    case Code.string_to_quoted(content) do
-      {:ok, ast} ->
-        alias_map = alias_map_from_ast(ast)
-
-        {_ast, calls} =
-          Macro.prewalk(ast, [], fn
-            {{:., _, [module_ast, function_name]}, _, _args} = node, acc
-            when is_atom(function_name) ->
-              case resolve_called_module(module_ast, alias_map) do
-                nil ->
-                  {node, acc}
-
-                module_name ->
-                  {node, [%{module: module_name, function: Atom.to_string(function_name)} | acc]}
-              end
-
-            node, acc ->
-              {node, acc}
-          end)
-
-        calls
-        |> Enum.uniq()
-        |> Enum.reverse()
-
-      {:error, _reason} ->
-        []
-    end
+    Llm.SourceAnalysis.analyze(content).remote_calls
   end
-
-  defp alias_map_from_ast(ast) do
-    {_ast, alias_map} =
-      Macro.prewalk(ast, %{}, fn
-        {:alias, _, [{:__aliases__, _, parts}]} = node, acc ->
-          module_name = Enum.join(parts, ".")
-          short_name = parts |> List.last() |> Atom.to_string()
-          {node, Map.put(acc, short_name, module_name)}
-
-        {:alias, _, [{:__aliases__, _, parts}, [as: {:__aliases__, _, as_parts}]]} = node, acc ->
-          module_name = Enum.join(parts, ".")
-          alias_name = as_parts |> List.last() |> Atom.to_string()
-          {node, Map.put(acc, alias_name, module_name)}
-
-        node, acc ->
-          {node, acc}
-      end)
-
-    alias_map
-  end
-
-  defp resolve_called_module({:__aliases__, _, parts}, alias_map) when is_list(parts) do
-    case parts do
-      [part] -> Map.get(alias_map, Atom.to_string(part))
-      _ -> Enum.join(parts, ".")
-    end
-  end
-
-  defp resolve_called_module(_other, _alias_map), do: nil
 
   defp public_related_function?(%{kind: kind}), do: kind in ["def", "defmacro", "defdelegate"]
 

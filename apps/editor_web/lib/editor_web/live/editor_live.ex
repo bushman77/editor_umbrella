@@ -1,5 +1,8 @@
 defmodule EditorWeb.EditorLive do
   use EditorWeb, :live_view
+
+  require Logger
+
   alias EditorWeb.WorkspaceProjects
   alias Editor.Workspaces
   alias EditorWeb.EditorLlm
@@ -496,6 +499,14 @@ defmodule EditorWeb.EditorLive do
   @impl true
   def handle_async(:ask_llm, {:ok, {:error, reason}}, socket) do
     {:noreply, EditorLlm.handle_failure(socket, :request_failed, reason)}
+  end
+
+  # The request task raised or exited. Without this clause the crash reached
+  # the LiveView as a FunctionClauseError and took the page down; now the
+  # modal shows the failure and the task's own crash report stays in the log.
+  def handle_async(:ask_llm, {:exit, reason}, socket) do
+    Logger.error("LLM request task crashed: #{inspect(reason, limit: 20)}")
+    {:noreply, EditorLlm.handle_failure(socket, :task_crashed, reason)}
   end
 
   @impl true
@@ -2147,6 +2158,9 @@ defmodule EditorWeb.EditorLive do
 
   defp open_tab_label(path), do: Path.basename(path)
 
+  # Runs in the LiveView when a file is opened. Related files are a help,
+  # not a requirement: if discovery fails the file still opens, and the
+  # failure is logged with its stacktrace so it can be fixed.
   defp related_file_paths(cwd, selected_path, content, workspace_root) do
     search_root = related_search_root(cwd, selected_path, workspace_root)
 
@@ -2154,6 +2168,14 @@ defmodule EditorWeb.EditorLive do
     |> Llm.ContextBuilder.related_file_paths_for_refactor(content, "", search_root)
     |> Enum.reject(&(&1 == selected_path))
     |> Enum.filter(&path_within_root?(&1, workspace_root))
+  rescue
+    exception ->
+      Logger.error(
+        "Related-file discovery failed for #{selected_path}; opening without it:\n" <>
+          Exception.format(:error, exception, __STACKTRACE__)
+      )
+
+      []
   end
 
   defp related_file_label(_cwd, path), do: Path.basename(path)

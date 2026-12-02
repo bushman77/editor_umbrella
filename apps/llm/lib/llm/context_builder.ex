@@ -15,11 +15,7 @@ defmodule Llm.ContextBuilder do
 
   @type prompt_file :: %{path: String.t(), content: String.t()}
   @type context_mode :: :file | :files | :folder
-  @type analysis :: %{
-          defined_modules: [String.t()],
-          referenced_modules: [String.t()],
-          public_functions: [atom()]
-        }
+  @type analysis :: Llm.SourceAnalysis.t()
   @type function_range :: %{
           path: String.t(),
           kind: String.t(),
@@ -239,62 +235,15 @@ defmodule Llm.ContextBuilder do
     |> Enum.sort()
   end
 
+  @doc """
+  Modules a file defines and references and its public functions, from its
+  AST (never evaluated). See `Llm.SourceAnalysis`: `__MODULE__`, nested and
+  grouped aliases resolve lexically; anything that cannot be resolved, and
+  unparseable source, is reported in `:diagnostics` instead of raising.
+  """
   @spec analyze_file(String.t()) :: analysis()
   def analyze_file(file_content) when is_binary(file_content) do
-    case Code.string_to_quoted(file_content) do
-      {:ok, ast} ->
-        {_ast, acc} =
-          Macro.prewalk(
-            ast,
-            %{defined_modules: [], referenced_modules: [], public_functions: []},
-            fn
-              {:defmodule, _, [{:__aliases__, _, parts}, _block]} = node, acc ->
-                {node, update_in(acc.defined_modules, &[Enum.join(parts, ".") | &1])}
-
-              {:__aliases__, _, parts} = node, acc ->
-                {node,
-                 maybe_prepend(acc, :referenced_modules, module_name_from_alias_parts(parts))}
-
-              {:alias, _, args} = node, acc ->
-                {node, update_in(acc.referenced_modules, &(extract_aliases(args) ++ &1))}
-
-              {:use, _, args} = node, acc ->
-                {node, update_in(acc.referenced_modules, &(extract_module_refs(args) ++ &1))}
-
-              {:import, _, args} = node, acc ->
-                {node, update_in(acc.referenced_modules, &(extract_module_refs(args) ++ &1))}
-
-              {:require, _, args} = node, acc ->
-                {node, update_in(acc.referenced_modules, &(extract_module_refs(args) ++ &1))}
-
-              {:defdelegate, _, args} = node, acc ->
-                delegated_module = extract_defdelegate_target(args)
-                delegated_function = extract_function_name(args)
-
-                updated_acc =
-                  acc
-                  |> maybe_prepend(:referenced_modules, delegated_module)
-                  |> maybe_prepend(:public_functions, delegated_function)
-
-                {node, updated_acc}
-
-              {:def, _, [head | _]} = node, acc ->
-                {node, maybe_prepend(acc, :public_functions, def_name(head))}
-
-              node, acc ->
-                {node, acc}
-            end
-          )
-
-        %{
-          defined_modules: Enum.uniq(acc.defined_modules),
-          referenced_modules: Enum.uniq(acc.referenced_modules),
-          public_functions: Enum.uniq(acc.public_functions)
-        }
-
-      {:error, _reason} ->
-        %{defined_modules: [], referenced_modules: [], public_functions: []}
-    end
+    Llm.SourceAnalysis.analyze(file_content)
   end
 
   @spec function_ranges_from_file(String.t()) :: [function_range()]
@@ -620,73 +569,6 @@ defmodule Llm.ContextBuilder do
     |> Enum.reverse()
     |> Enum.drop_while(&(String.trim(&1) == ""))
     |> Enum.reverse()
-  end
-
-  defp extract_aliases(args) do
-    case args do
-      [{:__aliases__, _, parts}] ->
-        [Enum.join(parts, ".")]
-
-      [[{:__aliases__, _, parts} | _tail]] ->
-        [Enum.join(parts, ".")]
-
-      [_meta, aliases] when is_list(aliases) ->
-        Enum.flat_map(aliases, fn
-          {:__aliases__, _, parts} -> [Enum.join(parts, ".")]
-          _ -> []
-        end)
-
-      _ ->
-        []
-    end
-  end
-
-  defp extract_module_refs(args) do
-    Enum.flat_map(args, fn
-      {:__aliases__, _, parts} -> [Enum.join(parts, ".")]
-      _ -> []
-    end)
-  end
-
-  defp extract_defdelegate_target(args) do
-    args
-    |> List.last()
-    |> case do
-      options when is_list(options) ->
-        case Keyword.get(options, :to) do
-          {:__aliases__, _, parts} -> Enum.join(parts, ".")
-          _ -> nil
-        end
-
-      _ ->
-        nil
-    end
-  end
-
-  defp extract_function_name(args) do
-    case args do
-      [{name, _, _} | _] when is_atom(name) -> name
-      _ -> nil
-    end
-  end
-
-  defp module_name_from_alias_parts(parts) when is_list(parts) and length(parts) > 1 do
-    Enum.join(parts, ".")
-  end
-
-  defp module_name_from_alias_parts(_parts), do: nil
-
-  # `def name(args)`, `def name(args) when guard` and bodiless heads
-  # (`def name(a \\ 1)`). A guarded head is wrapped in a `:when` node, so
-  # matching `{name, _, _}` directly recorded every guarded function as `:when`.
-  defp def_name({:when, _, [head | _]}), do: def_name(head)
-  defp def_name({name, _, _args}) when is_atom(name), do: name
-  defp def_name(_head), do: nil
-
-  defp maybe_prepend(acc, _key, nil), do: acc
-
-  defp maybe_prepend(acc, key, value) do
-    update_in(acc[key], &[value | &1])
   end
 
   defp wanted_file?(path) do
