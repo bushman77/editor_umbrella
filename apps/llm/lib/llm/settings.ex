@@ -11,13 +11,14 @@ defmodule Llm.Settings do
   fall back to defaults, so a bad file never stops the app from booting.
 
   At boot `LLM_PROFILE`, when set, still wins over the saved profile, so a
-  one-off `LLM_PROFILE=... mix phx.server` keeps working.
+  one-off `LLM_PROFILE=... mix phx.server` keeps working. Similarly,
+  `LLM_MAX_TOOL_ROUNDS` can override a previously saved limit at startup.
   """
 
   require Logger
 
-  @default_max_tool_rounds 6
-  @max_tool_rounds_range 1..12
+  @default_max_tool_rounds 12
+  @max_tool_rounds_range 1..24
   @temperature_range {0.0, 2.0}
 
   @type t :: %{
@@ -95,8 +96,10 @@ defmodule Llm.Settings do
   """
   @spec apply(t(), keyword()) :: :ok
   def apply(settings, opts \\ []) when is_map(settings) do
+    boot? = Keyword.get(opts, :boot?, false)
+
     profile =
-      if Keyword.get(opts, :boot?, false),
+      if boot?,
         do: blank_to_nil(System.get_env("LLM_PROFILE")) || settings.profile,
         else: settings.profile
 
@@ -107,7 +110,25 @@ defmodule Llm.Settings do
       temperature -> Application.put_env(:llm, :temperature, temperature)
     end
 
-    Application.put_env(:llm, :max_tool_rounds, settings.max_tool_rounds)
+    rounds = if boot?, do: boot_rounds(settings.max_tool_rounds), else: settings.max_tool_rounds
+    Application.put_env(:llm, :max_tool_rounds, rounds)
+  end
+
+  defp boot_rounds(saved) do
+    case blank_to_nil(System.get_env("LLM_MAX_TOOL_ROUNDS")) do
+      nil ->
+        saved
+
+      value ->
+        case cast_rounds(value) do
+          {:ok, rounds} ->
+            rounds
+
+          {:error, reason} ->
+            Logger.warning("Ignoring LLM_MAX_TOOL_ROUNDS: #{reason}")
+            saved
+        end
+    end
   end
 
   @doc """

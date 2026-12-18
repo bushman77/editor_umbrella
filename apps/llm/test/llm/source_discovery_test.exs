@@ -100,7 +100,7 @@ defmodule Llm.SourceDiscoveryTest do
   end
 
   test "a file limit is reported even when there are no matching lines", %{tmp_dir: root} do
-    for i <- 1..2_001, do: File.touch!(Path.join(root, "piece#{i}.js"))
+    for i <- 1..5_001, do: File.touch!(Path.join(root, "piece#{i}.js"))
     partial = search("editor_search_workspace", root, "missing")
     assert partial.truncated
     assert ToolLoop.annotate_tool_result(%{ok: true, result: partial}).note =~ "partial"

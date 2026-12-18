@@ -64,7 +64,7 @@ defmodule EditorWeb.SettingsMenuTest do
         |> render_submit()
 
       assert html =~ "must be a number from 0.0 to 2.0"
-      assert html =~ "must be a whole number from 1 to 12"
+      assert html =~ "must be a whole number from 1 to 24"
       assert has_element?(view, "#settings-panel")
       refute File.exists?(Llm.Settings.path())
     end

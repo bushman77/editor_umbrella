@@ -240,7 +240,7 @@ defmodule Llm.ToolRouter do
               },
               max_results: %{
                 type: "integer",
-                description: "Maximum number of matching lines to return. Defaults to 100."
+                description: "Maximum number of matching lines to return. Defaults to 200."
               }
             },
             required: ["root", "query"]
@@ -252,7 +252,7 @@ defmodule Llm.ToolRouter do
         function: %{
           name: "editor_read_file",
           description:
-            "Reads one text/source file from inside a workspace root. The file path must resolve inside the provided root.",
+            "Read a file or inclusive line range. Resume with start_line set to next_line.",
           parameters: %{
             type: "object",
             properties: %{
@@ -265,10 +265,11 @@ defmodule Llm.ToolRouter do
                 description:
                   "File path to read. Prefer a path relative to root, such as apps/llm/lib/llm/client.ex."
               },
+              start_line: %{type: "integer", minimum: 1, description: "First line (default 1)."},
+              end_line: %{type: "integer", minimum: 1, description: "Last line, inclusive."},
               max_bytes: %{
                 type: "integer",
-                description:
-                  "Maximum bytes to return. Defaults to 200000. Large files are truncated."
+                description: "Maximum bytes to read from start_line. Defaults to 200000."
               }
             },
             required: ["root", "path"]
@@ -280,7 +281,7 @@ defmodule Llm.ToolRouter do
         function: %{
           name: "editor_list_files",
           description:
-            "Lists source/text files inside a workspace directory. The path must resolve inside the provided root.",
+            "List files in a workspace directory. Resume with start_entry set to next_entry.",
           parameters: %{
             type: "object",
             properties: %{
@@ -296,9 +297,10 @@ defmodule Llm.ToolRouter do
                 type: "boolean",
                 description: "Whether to recurse into subdirectories. Defaults to true."
               },
+              start_entry: %{type: "integer", minimum: 1, description: "First entry (default 1)."},
               max_entries: %{
                 type: "integer",
-                description: "Maximum number of files to return. Defaults to 200."
+                description: "Maximum number of files to return. Defaults to 500."
               },
               extensions: %{
                 type: "array",
@@ -346,7 +348,7 @@ defmodule Llm.ToolRouter do
               },
               max_results: %{
                 type: "integer",
-                description: "Maximum number of matching lines to return. Defaults to 100."
+                description: "Maximum number of matching lines to return. Defaults to 200."
               }
             },
             required: ["root", "query"]
@@ -535,7 +537,7 @@ defmodule Llm.ToolRouter do
     with {:ok, root} <- required_string(args, "root"),
          {:ok, query} <- required_string(args, "query"),
          {:ok, case_sensitive?} <- optional_boolean(args, "case_sensitive", false),
-         {:ok, max_results} <- positive_integer_arg(args, "max_results", 100),
+         {:ok, max_results} <- positive_integer_arg(args, "max_results", 200),
          {:ok, extensions} <- optional_extensions(args),
          {:ok, absolute_root} <- workspace_root(root),
          {:ok, stat} <- file_stat(absolute_root),
@@ -574,13 +576,22 @@ defmodule Llm.ToolRouter do
          {:ok, absolute_root} <- workspace_root(absolute_root),
          {:ok, path} <- optional_string(args, "path", "."),
          {:ok, recursive?} <- optional_boolean(args, "recursive", true),
-         {:ok, max_entries} <- positive_integer_arg(args, "max_entries", 200),
+         {:ok, start} <- positive_integer_arg(args, "start_entry", 1),
+         {:ok, max_entries} <- positive_integer_arg(args, "max_entries", 500),
          {:ok, extensions} <- optional_extensions(args),
          {:ok, absolute_path} <- resolve_inside_root(absolute_root, path),
          {:ok, stat} <- file_stat(absolute_path),
          :ok <- directory?(stat),
          {:ok, files, truncated?} <-
-           list_files(absolute_root, absolute_path, recursive?, extensions, max_entries) do
+           list_files(
+             absolute_root,
+             absolute_path,
+             recursive?,
+             extensions,
+             start - 1 + max_entries
+           ) do
+      files = Enum.drop(files, start - 1)
+
       {:ok,
        %{
          root: absolute_root,
@@ -588,6 +599,8 @@ defmodule Llm.ToolRouter do
          absolute_path: absolute_path,
          recursive: recursive?,
          max_entries: max_entries,
+         start_entry: start,
+         next_entry: if(truncated?, do: start + length(files)),
          extensions: extensions,
          count: length(files),
          truncated: truncated?,
@@ -603,7 +616,7 @@ defmodule Llm.ToolRouter do
          {:ok, path} <- optional_string(args, "path", "."),
          {:ok, recursive?} <- optional_boolean(args, "recursive", true),
          {:ok, case_sensitive?} <- optional_boolean(args, "case_sensitive", false),
-         {:ok, max_results} <- positive_integer_arg(args, "max_results", 100),
+         {:ok, max_results} <- positive_integer_arg(args, "max_results", 200),
          {:ok, extensions} <- optional_extensions(args),
          {:ok, absolute_root} <- workspace_root(root),
          {:ok, absolute_path} <- resolve_inside_root(absolute_root, path),
@@ -648,17 +661,29 @@ defmodule Llm.ToolRouter do
     with {:ok, root} <- required_string(args, "root"),
          {:ok, path} <- required_string(args, "path"),
          {:ok, max_bytes} <- max_bytes(args),
+         {:ok, first} <- positive_integer_arg(args, "start_line", 1),
+         {:ok, last} <- positive_integer_arg(args, "end_line", first + max_bytes),
+         :ok <- validate_line_range(first, last),
          {:ok, absolute_root} <- workspace_root(root),
          {:ok, absolute_path} <- resolve_inside_root(absolute_root, path),
          {:ok, stat} <- file_stat(absolute_path),
          :ok <- regular_file?(stat),
-         {:ok, content, truncated?} <- read_limited(absolute_path, max_bytes) do
+         {:ok, content, truncated?} <- read_limited(absolute_path, max_bytes, first, last) do
+      lines =
+        length(:binary.matches(content, "\n")) +
+          if(content == "" or String.ends_with?(content, "\n"), do: 0, else: 1)
+
+      partial? = truncated? and not String.ends_with?(content, "\n")
+
       {:ok,
        %{
          path: Path.relative_to(absolute_path, absolute_root),
          absolute_path: absolute_path,
          root: absolute_root,
          byte_size: stat.size,
+         start_line: first,
+         end_line: first + lines - 1,
+         next_line: if(truncated? and not partial?, do: first + lines),
          returned_bytes: byte_size(content),
          truncated: truncated?,
          content: content
@@ -899,42 +924,76 @@ defmodule Llm.ToolRouter do
      }}
   end
 
-  defp read_limited(path, max_bytes) do
-    case File.open(path, [:read, :binary]) do
-      {:ok, io} ->
-        try do
-          data = IO.binread(io, max_bytes + 1)
+  # Seek in bounded blocks so a range can begin beyond the byte allowance.
+  defp read_limited(path, max_bytes, first, last) do
+    case File.open(path, [:read, :binary], fn io ->
+           with :ok <- skip_lines(io, first - 1) do
+             case IO.binread(io, max_bytes + 1) do
+               :eof -> {:ok, "", false}
+               {:error, reason} -> {:error, reason}
+               data -> take_lines(data, max_bytes, last - first + 1)
+             end
+           end
+         end) do
+      {:ok, {:error, reason}} ->
+        {:error, %{error: "file_read_failed", path: path, reason: inspect(reason)}}
 
-          case data do
-            data when is_binary(data) and byte_size(data) > max_bytes ->
-              <<content::binary-size(^max_bytes), _rest::binary>> = data
-              {:ok, content, true}
-
-            data when is_binary(data) ->
-              {:ok, data, false}
-
-            :eof ->
-              {:ok, "", false}
-
-            {:error, reason} ->
-              {:error,
-               %{
-                 error: "file_read_failed",
-                 path: path,
-                 reason: inspect(reason)
-               }}
-          end
-        after
-          File.close(io)
-        end
+      {:ok, result} ->
+        result
 
       {:error, reason} ->
-        {:error,
-         %{
-           error: "file_open_failed",
-           path: path,
-           reason: inspect(reason)
-         }}
+        {:error, %{error: "file_open_failed", path: path, reason: inspect(reason)}}
+    end
+  end
+
+  defp skip_lines(_io, 0), do: :ok
+
+  defp skip_lines(io, count) do
+    case IO.binread(io, 65_536) do
+      :eof ->
+        {:error, :start_line_beyond_eof}
+
+      {:error, reason} ->
+        {:error, reason}
+
+      block ->
+        breaks = :binary.matches(block, "\n")
+
+        case Enum.at(breaks, count - 1) do
+          nil ->
+            skip_lines(io, count - length(breaks))
+
+          {offset, 1} ->
+            with {:ok, _} <- :file.position(io, {:cur, offset + 1 - byte_size(block)}), do: :ok
+        end
+    end
+  end
+
+  defp take_lines(data, max_bytes, count) do
+    breaks = :binary.matches(data, "\n")
+
+    size =
+      case Enum.at(breaks, count - 1) do
+        {offset, 1} when offset < max_bytes ->
+          offset + 1
+
+        _ when byte_size(data) <= max_bytes ->
+          byte_size(data)
+
+        _ ->
+          # Leave the partial line for the next page when possible.
+          case Enum.find(Enum.reverse(breaks), fn {index, _} -> index < max_bytes end) do
+            {offset, _} -> offset + 1
+            nil -> max_bytes
+          end
+      end
+
+    content = binary_part(data, 0, size)
+
+    case :unicode.characters_to_binary(content) do
+      text when is_binary(text) -> {:ok, text, size < byte_size(data)}
+      {:incomplete, text, _} when size < byte_size(data) -> {:ok, text, true}
+      _ -> {:error, :invalid_utf8}
     end
   end
 
@@ -1158,7 +1217,7 @@ defmodule Llm.ToolRouter do
          max_results
        ) do
     with {:ok, files, files_truncated?} <-
-           list_files(root, path, recursive?, extensions, 2_000) do
+           list_files(root, path, recursive?, extensions, 5_000) do
       file_paths =
         Enum.map(files, fn %{path: relative_path} ->
           Path.join(root, relative_path)

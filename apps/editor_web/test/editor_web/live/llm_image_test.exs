@@ -112,7 +112,7 @@ defmodule EditorWeb.LlmImageTest do
                     %{
                       "messages" => messages,
                       "model" => "Ternary-Bonsai-2.5-27B-PTQ1_0",
-                      "max_tokens" => 2048
+                      "max_tokens" => 3072
                     }}
 
     assert [

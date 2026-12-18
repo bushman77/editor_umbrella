@@ -191,6 +191,7 @@ defmodule EditorWeb.EditorLlm do
     - If the code you need is not in context, call editor_read_file or editor_search_workspace yourself. Never ask the user for permission to use a tool.
     - If the user asks to "list files in the project" → immediately call editor_list_files with the root above.
     - For UI questions, trace selectors, imports and calls to the renderer. Search without extension filters to include .mjs.
+    - Read relevant lines with start_line and end_line. For partial results, continue from next_line or next_entry when needed. Prefer a direct file read over listing the whole project.
     - Flag missing links. Do not guess paths.
     - If a tool returns an error, say which tool failed and why. Never answer from guesses or invent modules, files or functions to cover a failed or missing lookup.
     - Be concise. Cite verified file paths and line numbers when relevant.

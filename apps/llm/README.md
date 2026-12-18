@@ -204,10 +204,22 @@ LLM_PROFILE=bonsai-2.5-27b mix phx.server
 ```
 
 The profile uses 48 GPU layers, 8 CPU threads, flash attention and one slot.
-The 8,192-token window includes up to 2,048 output tokens so the editor can
-send tool definitions and code. If GPU memory runs out, lower `gpu_layers`
-in the Bonsai profile. Only the spawned server gets the bundled library path.
-Selecting a Qwen profile restores the stock executable and automatic GPU offload.
+The 16,384-token window reserves up to 3,072 tokens for the answer. The
+server uses a Q8_0 KV cache. If the laptop runs out of memory or the cache
+format is unsupported, select `bonsai-2.5-27b-8k` for the original cache,
+8,192-token window and 2,048-token output limit.
+
+The default Bonsai profile allows 10,312 characters per serialized tool
+result. The editor measures the whole request before sending it and can
+still shorten earlier results to make space.
+
+- `editor_read_file` accepts inclusive `start_line` and `end_line`. Use
+  `next_line` as the following `start_line` to continue a partial read.
+- `editor_list_files` defaults to 500 entries. Continue with `start_entry`
+  set to the returned `next_entry`, keeping the same filters.
+- Text searches scan up to 5,000 files and default to 200 matching lines.
+  If results are partial, narrow the path or search for a specific symbol.
+  The message budget can reduce the number of lines or entries returned.
 
 ### Screenshots and images
 
@@ -242,7 +254,9 @@ changes these at runtime, without editing config:
 - **Profile**: any profile from `config/llama.exs`. Saving a different one restarts
   llama-server with that model (`Llm.restart_server/0`).
 - **Temperature**: overrides the profile's sampling temperature; blank = profile default.
-- **Max tool rounds**: tool-call rounds per question (1 to 12, default 6).
+- **Max tool rounds**: tool-call rounds per question (1 to 24, default 12).
+  Saved values still apply. Start with `LLM_MAX_TOOL_ROUNDS=12` to override
+  an older saved limit for one session without editing the settings file.
 - **Theme**: System / Light / Dark.
 
 `Llm.Settings` saves them to `~/.config/editor_umbrella/llm_settings.json` and applies

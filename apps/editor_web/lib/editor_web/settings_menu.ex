@@ -232,6 +232,7 @@ defmodule EditorWeb.SettingsMenu do
       |> assign(:profile_options, profile_options())
       |> assign(:default_temperature, default_temperature())
       |> assign(:env_profile, System.get_env("LLM_PROFILE"))
+      |> assign(:env_rounds, System.get_env("LLM_MAX_TOOL_ROUNDS"))
       |> assign(:rounds, Llm.Settings.max_tool_rounds_range())
 
     ~H"""
@@ -292,6 +293,9 @@ defmodule EditorWeb.SettingsMenu do
               min={@rounds.first}
               max={@rounds.last}
             />
+            <p :if={@env_rounds} class="-mt-1 mb-2 text-xs text-warning">
+              LLM_MAX_TOOL_ROUNDS={@env_rounds} overrides saved rounds at startup if valid.
+            </p>
             <button id="save-settings-button" type="submit" class="btn btn-primary btn-sm w-full">
               Save
             </button>

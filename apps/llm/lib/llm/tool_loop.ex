@@ -25,7 +25,6 @@ defmodule Llm.ToolLoop do
 
   alias Llm.ToolLoop.Compaction
 
-  @default_max_rounds 4
   @default_max_tokens 1_024
 
   @type message :: map()
@@ -36,7 +35,7 @@ defmodule Llm.ToolLoop do
 
   @spec run([message()], keyword()) :: run_result()
   def run(messages, opts \\ []) when is_list(messages) and is_list(opts) do
-    max_rounds = Keyword.get(opts, :max_tool_rounds, @default_max_rounds)
+    max_rounds = Keyword.get(opts, :max_tool_rounds, Llm.Settings.max_tool_rounds())
 
     opts =
       opts
@@ -276,9 +275,7 @@ defmodule Llm.ToolLoop do
   # Tool results are capped so one large file read cannot overflow the
   # model's context window (editor_read_file allows up to 200 KB).
   defp tool_result_message(result, tool_call, limit) do
-    tool_call
-    |> Llm.Client.tool_result_message(result)
-    |> Map.update!(:content, &Llm.Budget.truncate(&1, limit))
+    Llm.Client.tool_result_message(tool_call, Llm.ToolLoop.Page.encode(result, limit))
   end
 
   defp opts_after_tool_round(opts) do

@@ -91,10 +91,20 @@ defmodule LlmTest do
     assert option_value(args, "--alias") == Application.fetch_env!(:llm, :model_name)
     assert option_value(args, "--gpu-layers") == "48"
     assert option_value(args, "--threads") == "8"
-    assert option_value(args, "--ctx-size") == "8192"
-    assert option_value(args, "--n-predict") == "2048"
+    assert option_value(args, "--ctx-size") == "16384"
+    assert option_value(args, "--n-predict") == "3072"
+    assert option_value(args, "--cache-type-k") == "q8_0"
+    assert option_value(args, "--cache-type-v") == "q8_0"
+    assert Llm.Budget.tool_result_char_limit() == 10_312
     assert option_value(args, "--top-p") == "0.95"
     assert option_value(args, "--min-p") == "0.0"
+
+    assert :ok = Llm.Profiles.activate("bonsai-2.5-27b-8k")
+    fallback = Llm.LlamaServer.server_args()
+    assert option_value(fallback, "--ctx-size") == "8192"
+    assert option_value(fallback, "--n-predict") == "2048"
+    refute "--cache-type-k" in fallback
+    refute "--cache-type-v" in fallback
 
     assert :ok = Llm.Profiles.activate("qwen3-4b")
     args = Llm.LlamaServer.server_args()

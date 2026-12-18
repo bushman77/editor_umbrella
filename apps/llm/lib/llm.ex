@@ -54,7 +54,6 @@ defmodule Llm do
       with :ok <- LlamaServer.ensure_running() do
         opts =
           opts
-          |> Keyword.put_new(:max_tool_rounds, 4)
           |> Keyword.put_new(:max_tokens, 2_048)
 
         Llm.ToolLoop.run(messages, opts)

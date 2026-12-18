@@ -21,7 +21,7 @@ import Config
 profiles = %{
   # PTQ1_0 uses PrismML's CUDA build. Leave room for editor tools and source
   # alongside the answer, with partial GPU offload for the 6 GB laptop.
-  "bonsai-2.5-27b" => %{
+  "bonsai-2.5-27b-8k" => %{
     name: "Ternary-Bonsai-2.5-27B-PTQ1_0",
     path: "~/models/Ternary-Bonsai-2.5-27B-PTQ1_0.gguf",
     mmproj: "~/models/Ternary-Bonsai-2.5-27B-mmproj-Q8_0.gguf",
@@ -100,6 +100,17 @@ profiles = %{
     ]
   }
 }
+
+# Keep the original profile as a fallback on memory-constrained laptops.
+bonsai = profiles["bonsai-2.5-27b-8k"]
+
+profiles =
+  Map.put(profiles, "bonsai-2.5-27b", %{
+    bonsai
+    | context_size: 16_384,
+      max_tokens: 3_072,
+      extra_args: bonsai.extra_args ++ ["--cache-type-k", "q8_0", "--cache-type-v", "q8_0"]
+  })
 
 # Include the stock runtime in every profile so switching away from a
 # bundled build restores the same executable and flags as a fresh boot.

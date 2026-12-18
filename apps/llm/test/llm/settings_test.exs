@@ -49,6 +49,8 @@ defmodule Llm.SettingsTest do
   setup do
     saved = Map.new(@env_keys, &{&1, Application.fetch_env(:llm, &1)})
     saved_env_profile = System.get_env("LLM_PROFILE")
+    saved_rounds = System.get_env("LLM_MAX_TOOL_ROUNDS")
+    System.delete_env("LLM_MAX_TOOL_ROUNDS")
 
     path =
       Path.join(System.tmp_dir!(), "llm_settings_#{System.unique_integer([:positive])}.json")
@@ -65,6 +67,10 @@ defmodule Llm.SettingsTest do
         {key, {:ok, value}} -> Application.put_env(:llm, key, value)
         {key, :error} -> Application.delete_env(:llm, key)
       end)
+
+      if saved_rounds,
+        do: System.put_env("LLM_MAX_TOOL_ROUNDS", saved_rounds),
+        else: System.delete_env("LLM_MAX_TOOL_ROUNDS")
 
       if saved_env_profile,
         do: System.put_env("LLM_PROFILE", saved_env_profile),
@@ -101,8 +107,10 @@ defmodule Llm.SettingsTest do
                {:ok, %{profile: "big", temperature: 0.4, max_tool_rounds: 8}}
 
       assert Settings.cast(%{"profile" => "", "temperature" => " ", "max_tool_rounds" => ""}) ==
-               {:ok, %{profile: nil, temperature: nil, max_tool_rounds: 6}}
+               {:ok, %{profile: nil, temperature: nil, max_tool_rounds: 12}}
 
+      assert {:ok, %{max_tool_rounds: 24}} = Settings.cast(%{max_tool_rounds: 24})
+      assert {:error, _} = Settings.cast(%{max_tool_rounds: 25})
       assert {:ok, %{temperature: 1.0}} = Settings.cast(%{temperature: 1})
     end
 
@@ -116,7 +124,7 @@ defmodule Llm.SettingsTest do
 
       assert errors.profile =~ "unknown profile"
       assert errors.temperature =~ "0.0 to 2.0"
-      assert errors.max_tool_rounds =~ "1 to 12"
+      assert errors.max_tool_rounds =~ "1 to 24"
 
       assert {:error, %{temperature: _}} = Settings.cast(%{"temperature" => "warm"})
       assert {:error, %{max_tool_rounds: _}} = Settings.cast(%{"max_tool_rounds" => "0"})
@@ -154,6 +162,20 @@ defmodule Llm.SettingsTest do
       assert Profiles.current() == "big"
       assert Llm.Sampling.value(:temperature) == 0.6
       assert Settings.current() == %{profile: "big", temperature: nil, max_tool_rounds: 6}
+    end
+
+    test "an optional round override applies only at boot and leaves saved settings intact" do
+      saved = %{profile: "small", temperature: nil, max_tool_rounds: 6}
+      :ok = Settings.save(saved)
+      System.put_env("LLM_MAX_TOOL_ROUNDS", "12")
+      Settings.apply(Settings.load(), boot?: true)
+      assert Settings.max_tool_rounds() == 12
+      assert Settings.load() == saved
+      Settings.apply(saved)
+      assert Settings.max_tool_rounds() == 6
+      System.put_env("LLM_MAX_TOOL_ROUNDS", "99")
+      Settings.apply(saved, boot?: true)
+      assert Settings.max_tool_rounds() == 6
     end
 
     test "LLM_PROFILE wins over the saved profile only at boot" do
