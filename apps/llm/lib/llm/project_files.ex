@@ -120,7 +120,7 @@ defmodule Llm.ProjectFiles do
     cond do
       secret?(parts, basename) -> :secret
       Enum.any?(@vendored_segments, &contains_segments?(parts, &1)) -> :vendored
-      String.ends_with?(basename, ".min.js") -> :minified
+      String.ends_with?(basename, ~w(.min.js .min.mjs .min.cjs .min.css)) -> :minified
       basename in @lock_files -> :lock_file
       true -> nil
     end

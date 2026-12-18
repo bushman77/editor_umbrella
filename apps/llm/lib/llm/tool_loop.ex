@@ -215,12 +215,29 @@ defmodule Llm.ToolLoop do
                       "functions to fill the gap. You may retry with corrected arguments."
 
   @doc """
-  Adds an instruction to failed tool results. Small models tend to treat a
+  Adds guidance to failed, partial and empty tool results. Small models tend to treat a
   failed tool as permission to guess; a note right next to the error is far
   harder to ignore than a rule thousands of tokens earlier in the prompt.
   """
   @spec annotate_tool_result(map()) :: map()
   def annotate_tool_result(%{ok: false} = result), do: Map.put(result, :note, @failed_tool_note)
+
+  def annotate_tool_result(%{ok: true, result: %{matches: _, truncated: true}} = result) do
+    Map.put(
+      result,
+      :note,
+      "Search is partial. Narrow the path or query before drawing conclusions."
+    )
+  end
+
+  def annotate_tool_result(%{ok: true, result: %{matches: []}} = result) do
+    Map.put(
+      result,
+      :note,
+      "No literal match in scope. Retry without extension filters. For dynamic labels, search a selector or symbol and follow imports to the definition."
+    )
+  end
+
   def annotate_tool_result(result) when is_map(result), do: result
 
   defp strip_replayed_content(content) when is_binary(content),

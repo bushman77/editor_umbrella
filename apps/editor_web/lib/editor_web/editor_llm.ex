@@ -190,9 +190,10 @@ defmodule EditorWeb.EditorLlm do
     - If the answer is in the open editor buffers or retrieved snippets in the user message, answer from them directly.
     - If the code you need is not in context, call editor_read_file or editor_search_workspace yourself. Never ask the user for permission to use a tool.
     - If the user asks to "list files in the project" → immediately call editor_list_files with the root above.
-    - Do not guess paths.
+    - For UI questions, trace selectors, imports and calls to the renderer. Search without extension filters to include .mjs.
+    - Flag missing links. Do not guess paths.
     - If a tool returns an error, say which tool failed and why. Never answer from guesses or invent modules, files or functions to cover a failed or missing lookup.
-    - Be concise. Include file paths and line numbers when relevant.
+    - Be concise. Cite verified file paths and line numbers when relevant.
     - Answer once, then stop. Do not add a "Final Answer" restatement, a summary of the answer, a list of rules you followed, or check marks.
 
     === CONVERSATION HISTORY ===
@@ -829,24 +830,10 @@ defmodule EditorWeb.EditorLlm do
     IN_FOCUS: #{opened_file.in_focus?}
     BYTES: #{opened_file.byte_size}
     OPENED_AT: #{opened_file.opened_at}
-    ```#{language_for_path(opened_file.path)}
+    ```#{Llm.SourceTypes.language(opened_file.path, "")}
     #{opened_file.content}
     ```
     """
-  end
-
-  defp language_for_path(path) do
-    case Path.extname(path) do
-      ".ex" -> "elixir"
-      ".exs" -> "elixir"
-      ".heex" -> "heex"
-      ".js" -> "javascript"
-      ".ts" -> "typescript"
-      ".tsx" -> "tsx"
-      ".json" -> "json"
-      ".md" -> "markdown"
-      _ -> ""
-    end
   end
 
   defp file_analysis(path) do

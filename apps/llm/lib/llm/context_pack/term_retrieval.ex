@@ -17,7 +17,6 @@ defmodule Llm.ContextPack.TermRetrieval do
   # Prose and tests mention many terms in long, loosely related chunks, so
   # they crowd out the code that actually answers the question. They are only
   # searched when the question asks for them.
-  @code_extensions ~w(.ex .exs .heex .js .ts .tsx)
   @doc_words ~w(doc docs documentation readme changelog roadmap notes markdown)
   @test_words ~w(test tests spec specs)
 
@@ -92,7 +91,7 @@ defmodule Llm.ContextPack.TermRetrieval do
 
   defp searchable?(path, search_docs?, search_tests?) do
     test? = String.ends_with?(path, "_test.exs") or String.contains?(path, "/test/")
-    code? = Path.extname(path) in @code_extensions
+    code? = Llm.SourceTypes.code?(path)
 
     cond do
       test? -> search_tests?
@@ -108,12 +107,17 @@ defmodule Llm.ContextPack.TermRetrieval do
 
   defp chunk_lines(_chunk), do: 0
 
-  defp score(%FileChunk{content: content}, terms) when is_binary(content) do
+  defp score(%FileChunk{content: content}, terms) when is_binary(content),
+    do: match_count(content, terms)
+
+  defp score(_chunk, _terms), do: 0
+
+  @doc "Number of query terms present in a chunk or an individual source line."
+  @spec match_count(String.t(), [String.t()]) :: non_neg_integer()
+  def match_count(content, terms) do
     haystack = String.downcase(content)
     Enum.count(terms, &String.contains?(haystack, &1))
   end
-
-  defp score(_chunk, _terms), do: 0
 
   defp take_per_file(scored, per_file) do
     {kept, _counts} =

@@ -10,7 +10,6 @@ defmodule Llm.Prompts do
   @editor_file_max_chars 12_000
   @editor_total_max_chars 48_000
   @editor_folder_file_list_limit 200
-  @default_allowed_extensions [".ex", ".exs", ".heex", ".js", ".ts", ".tsx", ".json", ".md"]
   @skipped_directory_names [".git", ".elixir_ls", "_build", "deps", "node_modules"]
   @skipped_path_segments [
     ["priv", "static", "assets"]
@@ -262,7 +261,7 @@ defmodule Llm.Prompts do
 
   @spec wanted_file?(String.t()) :: boolean()
   def wanted_file?(path) when is_binary(path) do
-    Path.extname(path) in @default_allowed_extensions and
+    Llm.SourceTypes.indexable?(path) and
       not skipped_directory_path?(path) and
       not generated_path?(path) and
       not skip_file?(path)
@@ -396,7 +395,7 @@ defmodule Llm.Prompts do
   end
 
   defp file_block(%{path: path, content: content}) do
-    language = language_tag(path)
+    language = Llm.SourceTypes.language(path)
 
     """
     File: #{path}
@@ -405,20 +404,6 @@ defmodule Llm.Prompts do
     ```
     """
     |> String.trim()
-  end
-
-  defp language_tag(path) do
-    case Path.extname(path) do
-      ".ex" -> "elixir"
-      ".exs" -> "elixir"
-      ".heex" -> "heex"
-      ".js" -> "javascript"
-      ".ts" -> "typescript"
-      ".tsx" -> "tsx"
-      ".json" -> "json"
-      ".md" -> "markdown"
-      _ -> "text"
-    end
   end
 
   defp trim_files_to_budget(files, max_chars) do

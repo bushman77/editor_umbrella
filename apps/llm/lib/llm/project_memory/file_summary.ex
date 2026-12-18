@@ -127,19 +127,7 @@ defmodule Llm.ProjectMemory.FileSummary do
   end
 
   @spec infer_language(String.t()) :: String.t()
-  def infer_language(path) when is_binary(path) do
-    case Path.extname(path) do
-      ".ex" -> "elixir"
-      ".exs" -> "elixir"
-      ".heex" -> "heex"
-      ".js" -> "javascript"
-      ".ts" -> "typescript"
-      ".tsx" -> "tsx"
-      ".json" -> "json"
-      ".md" -> "markdown"
-      _ -> "text"
-    end
-  end
+  defdelegate infer_language(path), to: Llm.SourceTypes, as: :language
 
   defp normalize_symbols(symbols) do
     symbols

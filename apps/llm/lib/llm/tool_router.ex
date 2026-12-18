@@ -236,7 +236,7 @@ defmodule Llm.ToolRouter do
               extensions: %{
                 type: "array",
                 items: %{type: "string"},
-                description: "Optional extensions to search, such as .ex, .exs, .heex, .js."
+                description: "Omit to search all supported types, including .js and .mjs."
               },
               max_results: %{
                 type: "integer",
@@ -303,7 +303,7 @@ defmodule Llm.ToolRouter do
               extensions: %{
                 type: "array",
                 items: %{type: "string"},
-                description: "Optional file extensions to include, such as .ex, .exs, .heex, .js."
+                description: "Omit to list all file types."
               }
             },
             required: ["root"]
@@ -342,7 +342,7 @@ defmodule Llm.ToolRouter do
               extensions: %{
                 type: "array",
                 items: %{type: "string"},
-                description: "Optional extensions to search, such as .ex, .exs, .heex, .js."
+                description: "Omit to search all supported types, including .js and .mjs."
               },
               max_results: %{
                 type: "integer",
@@ -1127,27 +1127,7 @@ defmodule Llm.ToolRouter do
     Path.extname(path) in extensions
   end
 
-  defp search_extensions([]) do
-    [
-      ".ex",
-      ".exs",
-      ".heex",
-      ".eex",
-      ".js",
-      ".ts",
-      ".css",
-      ".html",
-      ".md",
-      ".txt",
-      ".json",
-      ".jsonc",
-      ".lock",
-      ".toml",
-      ".yml",
-      ".yaml"
-    ]
-  end
-
+  defp search_extensions([]), do: Llm.SourceTypes.search_extensions()
   defp search_extensions(extensions), do: extensions
 
   defp search_text(
@@ -1177,14 +1157,17 @@ defmodule Llm.ToolRouter do
          extensions,
          max_results
        ) do
-    with {:ok, files, _files_truncated?} <-
+    with {:ok, files, files_truncated?} <-
            list_files(root, path, recursive?, extensions, 2_000) do
       file_paths =
         Enum.map(files, fn %{path: relative_path} ->
           Path.join(root, relative_path)
         end)
 
-      search_files(root, file_paths, query, case_sensitive?, max_results)
+      {:ok, matches, results_truncated?} =
+        search_files(root, file_paths, query, case_sensitive?, max_results)
+
+      {:ok, matches, files_truncated? or results_truncated?}
     end
   end
 

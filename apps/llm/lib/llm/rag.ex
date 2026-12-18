@@ -8,6 +8,7 @@ defmodule Llm.Rag do
   """
 
   alias Llm.ContextPack
+  alias Llm.ContextPack.TermRetrieval
   alias Llm.ProjectMemory
 
   @type context :: %{
@@ -80,7 +81,8 @@ defmodule Llm.Rag do
   Uses the same cached project memory and retrieval as `build_context/4`, but
   returns only function-sized chunk bodies, skipping files the caller already
   sends in full (the selected file and `:exclude_paths`, typically open editor
-  buffers). Output stops before `:max_chars`.
+  buffers). Oversized chunks can contribute a shorter
+  excerpt around a matching line. Output stays within `:max_chars`.
 
   Options: `:max_chars` (default 12_000), `:exclude_paths`, plus any
   `build_context/4` option.
@@ -107,49 +109,72 @@ defmodule Llm.Rag do
       |> Keyword.put(:token_budget, 1_000_000)
 
     with {:ok, context} <- build_context(root_path, selected_file, question, build_opts) do
+      terms = TermRetrieval.terms(question)
+
       snippets =
         context.pack.refs
         |> Enum.filter(&(&1.type == :file_chunk and is_binary(&1.path)))
         |> Enum.reject(&MapSet.member?(excluded, &1.path))
         |> Enum.uniq_by(&{&1.path, &1.start_line, &1.end_line})
-        |> Enum.flat_map(&render_snippet(context.project_memory, &1))
-        |> take_within(max_chars)
+        |> Enum.map_reduce(max_chars, fn ref, remaining ->
+          text = render_snippet(context.project_memory, ref, terms, remaining)
+          {text, remaining - String.length(text)}
+        end)
+        |> elem(0)
 
-      {:ok, Enum.join(snippets, "\n")}
+      {:ok, Enum.join(snippets)}
     end
   end
 
-  defp render_snippet(project_memory, ref) do
+  defp render_snippet(_memory, _ref, _terms, 0), do: ""
+
+  defp render_snippet(project_memory, ref, terms, remaining) do
     project_memory
     |> ProjectMemory.get_file_chunks(ref.path)
     |> Enum.find(&(&1.start_line == ref.start_line and &1.end_line == ref.end_line))
     |> case do
       %{content: content} when is_binary(content) and content != "" ->
-        [
-          """
-          FILE: #{ref.path} (lines #{ref.start_line}-#{ref.end_line})
-          ```#{ProjectMemory.FileSummary.infer_language(ref.path)}
-          #{String.trim_trailing(content)}
-          ```
-          """
-        ]
+        full = snippet(ref.path, ref.start_line, ref.end_line, content)
+
+        if String.length(full) <= remaining,
+          do: full,
+          else: excerpt(ref, content, terms, remaining)
 
       _missing ->
-        []
+        ""
     end
   end
 
-  defp take_within(snippets, max_chars) do
-    {kept, _used} =
-      Enum.reduce_while(snippets, {[], 0}, fn snippet, {kept, used} ->
-        size = String.length(snippet)
+  # A fixed-size JavaScript chunk can exceed the entire snippet allowance.
+  # Keep whole lines around the strongest match, with the actual source range.
+  defp excerpt(ref, content, terms, remaining) do
+    lines = String.split(content, "\n")
 
-        if used + size > max_chars,
-          do: {:halt, {kept, used}},
-          else: {:cont, {[snippet | kept], used + size}}
+    {score, index} =
+      lines
+      |> Enum.with_index(fn line, i -> {TermRetrieval.match_count(line, terms), i} end)
+      |> Enum.max_by(&elem(&1, 0))
+
+    if score == 0 do
+      ""
+    else
+      Enum.find_value([{2, 6}, {1, 1}, {0, 0}], "", fn {before, after_count} ->
+        first = max(0, index - before)
+        last = min(length(lines) - 1, index + after_count)
+        body = lines |> Enum.slice(first..last) |> Enum.join("\n")
+        text = snippet(ref.path, ref.start_line + first, ref.start_line + last, body)
+        if String.length(text) <= remaining, do: text
       end)
+    end
+  end
 
-    Enum.reverse(kept)
+  defp snippet(path, first, last, content) do
+    """
+    FILE: #{path} (lines #{first}-#{last})
+    ```#{ProjectMemory.FileSummary.infer_language(path)}
+    #{content}
+    ```
+    """
   end
 
   defp context_mode(nil), do: :folder

@@ -11,7 +11,6 @@ defmodule Llm.ContextBuilder do
   @supporting_file_max_chars 6_000
   @folder_file_max_chars 6_000
   @max_total_chars 300_000
-  @allowed_extensions [".ex", ".exs", ".heex", ".js", ".ts", ".tsx", ".json", ".md"]
 
   @type prompt_file :: %{path: String.t(), content: String.t()}
   @type context_mode :: :file | :files | :folder
@@ -573,7 +572,7 @@ defmodule Llm.ContextBuilder do
   end
 
   defp wanted_file?(path) do
-    Path.extname(path) in @allowed_extensions and not skip_file?(path)
+    Llm.SourceTypes.indexable?(path) and not skip_file?(path)
   end
 
   defp skip_directory?(path) do
