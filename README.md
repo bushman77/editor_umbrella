@@ -61,6 +61,8 @@ This makes the editor useful for:
 - answering questions about unsaved changes
 - experimenting with refactors before applying them manually
 
+For **Ternary Bonsai 2.5 27B**, see the [PrismML setup and model selection guide](apps/llm/README.md#ternary-bonsai-25-27b-on-linux).
+
 ## Development
 
 From the umbrella root:

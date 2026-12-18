@@ -66,6 +66,45 @@ defmodule LlmTest do
     assert Llm.LlamaServer.base_url() == "http://0.0.0.0:9999"
   end
 
+  test "Bonsai uses the PrismML server and switching back restores the Qwen runtime" do
+    name = "bonsai-2.5-27b"
+    assert {:ok, profile} = Llm.Profiles.fetch(name)
+    keys = Keyword.keys(Llm.Profiles.env_for(name, profile))
+    saved = Map.new(keys, &{&1, Application.fetch_env(:llm, &1)})
+
+    on_exit(fn ->
+      Enum.each(saved, fn
+        {key, {:ok, value}} -> Application.put_env(:llm, key, value)
+        {key, :error} -> Application.delete_env(:llm, key)
+      end)
+    end)
+
+    assert :ok = Llm.Profiles.activate(name)
+    args = Llm.LlamaServer.server_args()
+    assert Application.fetch_env!(:llm, :llama_dir) == "~/opt/bonsai"
+    assert Application.fetch_env!(:llm, :llama_server_path) == "bin/llama-server"
+    assert Application.fetch_env!(:llm, :bundled_libs)
+
+    assert option_value(args, "--model") ==
+             Path.expand("~/models/Ternary-Bonsai-2.5-27B-PTQ1_0.gguf")
+
+    assert option_value(args, "--alias") == Application.fetch_env!(:llm, :model_name)
+    assert option_value(args, "--gpu-layers") == "48"
+    assert option_value(args, "--threads") == "8"
+    assert option_value(args, "--ctx-size") == "8192"
+    assert option_value(args, "--n-predict") == "2048"
+    assert option_value(args, "--top-p") == "0.95"
+    assert option_value(args, "--min-p") == "0.0"
+
+    assert :ok = Llm.Profiles.activate("qwen3-4b")
+    args = Llm.LlamaServer.server_args()
+    assert Application.fetch_env!(:llm, :llama_dir) == "~/llama.cpp"
+    assert Application.fetch_env!(:llm, :llama_server_path) == "build/bin/llama-server"
+    refute Application.fetch_env!(:llm, :bundled_libs)
+    assert option_value(args, "--gpu-layers") == "auto"
+    refute "--threads" in args
+  end
+
   test "llama server args use configured Qwen3 chat settings" do
     original_env =
       Map.new(

@@ -263,6 +263,7 @@ defmodule Llm.LlamaServer do
             :use_stdio,
             :stderr_to_stdout,
             args: server_args(),
+            env: server_env(executable),
             cd: llama_dir()
           ])
 
@@ -270,6 +271,20 @@ defmodule Llm.LlamaServer do
     end
   rescue
     error in ErlangError -> {:error, {:spawn_failed, error.original}}
+  end
+
+  # Keep the bundled CUDA libraries local to this child process.
+  defp server_env(executable) do
+    if Application.get_env(:llm, :bundled_libs, false) do
+      path =
+        [Path.dirname(executable), System.get_env("LD_LIBRARY_PATH")]
+        |> Enum.reject(&(&1 in [nil, ""]))
+        |> Enum.join(":")
+
+      [{~c"LD_LIBRARY_PATH", String.to_charlist(path)}]
+    else
+      []
+    end
   end
 
   # Kills the OS process behind our port and waits for the TCP port to free

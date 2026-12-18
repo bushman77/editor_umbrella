@@ -1,14 +1,14 @@
 defmodule Llm.ToolLoop do
   @moduledoc """
-  Runs a bounded local Qwen tool-call loop.
+  Runs a bounded local tool-call loop.
 
   Flow:
 
-    1. Send messages + tool definitions to Qwen.
-    2. If Qwen returns final content, return it.
-    3. If Qwen returns tool calls, execute only whitelisted tools.
+    1. Send messages + tool definitions to the model.
+    2. If the model returns final content, return it.
+    3. If the model returns tool calls, execute only whitelisted tools.
     4. Append assistant tool-call message and tool result messages.
-    5. Send the updated conversation back to Qwen.
+    5. Send the updated conversation back to the model.
     6. Repeat until final content or max tool rounds is reached.
 
   Before every inference the whole request is measured against the model's
@@ -93,7 +93,7 @@ defmodule Llm.ToolLoop do
     case client(opts).chat_completion(messages, opts) do
       {:ok, %{tool_calls: [_ | _] = tool_calls} = completion} ->
         log_usage(completion, round)
-        Logger.debug("Qwen requested #{length(tool_calls)} tool call(s)")
+        Logger.debug("#{Llm.Profiles.current()} requested #{length(tool_calls)} tool call(s)")
 
         with {:ok, next_messages} <-
                append_tool_results(messages, completion, tool_calls, opts) do

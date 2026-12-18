@@ -2,7 +2,14 @@ defmodule Llm.LlamaServerLifecycleTest do
   # Not async: changes :llm application env.
   use ExUnit.Case, async: false
 
-  @env_keys [:llama_dir, :llama_server_path, :model, :port, :tcp_connect_timeout_ms]
+  @env_keys [
+    :bundled_libs,
+    :llama_dir,
+    :llama_server_path,
+    :model,
+    :port,
+    :tcp_connect_timeout_ms
+  ]
 
   setup do
     saved = Map.new(@env_keys, &{&1, Application.fetch_env(:llm, &1)})
@@ -54,6 +61,29 @@ defmodule Llm.LlamaServerLifecycleTest do
     assert GenServer.call(pid, :status).error == {:model_not_found, model}
     assert GenServer.call(pid, :restart) == {:error, {:model_not_found, model}}
     assert Process.alive?(pid)
+  end
+
+  test "bundled libraries are prepended only for the server process", %{dir: dir} do
+    original = System.get_env("LD_LIBRARY_PATH")
+    Application.put_env(:llm, :bundled_libs, true)
+    File.touch!(Llm.LlamaServer.model_path())
+    executable = Path.join(dir, "llama-server")
+
+    File.write!(executable, ~S"""
+    #!/bin/sh
+    printf '%s' "$LD_LIBRARY_PATH" > libs.tmp
+    mv libs.tmp libs
+    """)
+
+    File.chmod!(executable, 0o755)
+
+    start_supervised!({Llm.LlamaServer, name: :lifecycle_bundled})
+    path = Path.join(dir, "libs")
+    for _ <- 1..100, not File.exists?(path), do: Process.sleep(10)
+
+    expected = if original in [nil, ""], do: dir, else: dir <> ":" <> original
+    assert File.read!(path) == expected
+    assert System.get_env("LD_LIBRARY_PATH") == original
   end
 
   test "status names the active profile and model" do

@@ -1,7 +1,7 @@
 defmodule Llm.TokenCount do
   @moduledoc """
   Exact token counts from llama-server's `/tokenize` endpoint, cached by
-  content hash, with `Llm.Budget.estimate_tokens/1` as the fallback.
+  model profile and content hash, with `Llm.Budget.estimate_tokens/1` as the fallback.
 
   Counting must never slow or break a request: a failed or slow `/tokenize`
   call falls back to the estimate and pauses exact counting for a minute.
@@ -33,7 +33,7 @@ defmodule Llm.TokenCount do
 
   def count(text) when is_binary(text) do
     if table?() and exact_available?() do
-      key = :crypto.hash(:sha256, text)
+      key = {Llm.Profiles.current(), :crypto.hash(:sha256, text)}
 
       case :ets.lookup(@table, {:tokens, key}) do
         [{_key, tokens}] -> tokens

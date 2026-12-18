@@ -1,7 +1,7 @@
 import Config
 
 # -----------------------------------------------------------------------------
-# Local llama.cpp / Qwen configuration
+# Local llama.cpp configuration
 # -----------------------------------------------------------------------------
 #
 # This file owns all local LLM runtime configuration for editor_umbrella.
@@ -19,6 +19,22 @@ import Config
 # until max_tokens. Raise toward 1.5 if loops persist; too high can make it
 # avoid repeating identifiers it legitimately needs.
 profiles = %{
+  # PTQ1_0 uses PrismML's CUDA build. Leave room for editor tools and source
+  # alongside the answer, with partial GPU offload for the 6 GB laptop.
+  "bonsai-2.5-27b" => %{
+    name: "Ternary-Bonsai-2.5-27B-PTQ1_0",
+    path: "~/models/Ternary-Bonsai-2.5-27B-PTQ1_0.gguf",
+    llama_dir: "~/opt/bonsai",
+    llama_server_path: "bin/llama-server",
+    bundled_libs: true,
+    gpu_layers: 48,
+    context_size: 8_192,
+    max_tokens: 2_048,
+    micro_batch_size: 256,
+    sampling: [temperature: 1.0, top_p: 0.95, top_k: 20, min_p: 0.0, presence_penalty: 0.0],
+    extra_args: ["--threads", "8"]
+  },
+
   # Small dense non-thinking model. Fits entirely in 6 GB VRAM.
   "qwen3-4b" => %{
     name: "Qwen/Qwen3-4B-Instruct-2507",
@@ -84,6 +100,17 @@ profiles = %{
   }
 }
 
+# Include the stock runtime in every profile so switching away from a
+# bundled build restores the same executable and flags as a fresh boot.
+runtime_defaults = %{
+  llama_dir: "~/llama.cpp",
+  llama_server_path: "build/bin/llama-server",
+  bundled_libs: false,
+  gpu_layers: "auto"
+}
+
+profiles = Map.new(profiles, fn {key, spec} -> {key, Map.merge(runtime_defaults, spec)} end)
+
 profile_key = System.get_env("LLM_PROFILE", "qwen3-4b")
 
 profile =
@@ -107,14 +134,15 @@ config :llm,
   model: profile.path,
 
   # --- llama.cpp runtime -----------------------------------------------------
-  llama_dir: "~/llama.cpp",
-  llama_server_path: "build/bin/llama-server",
+  llama_dir: profile.llama_dir,
+  llama_server_path: profile.llama_server_path,
+  bundled_libs: profile.bundled_libs,
   host: "127.0.0.1",
   port: 8000,
 
   # --- llama-server flags ----------------------------------------------------
   flash_attention: "on",
-  gpu_layers: "auto",
+  gpu_layers: profile.gpu_layers,
   parallel_slots: 1,
   context_size: profile.context_size,
   max_tokens: profile.max_tokens,

@@ -215,7 +215,11 @@ defmodule EditorWeb.EditorLlm do
     # the budget stay free for tool rounds.
     history = history_messages(assigns)
     open_files = cached_open_files(Map.get(assigns, :workspace_root) || cwd)
-    prompt_chars = Llm.Budget.prompt_char_budget(max_tokens: @tool_chat_max_tokens)
+
+    max_tokens =
+      min(@tool_chat_max_tokens, Application.get_env(:llm, :max_tokens, @tool_chat_max_tokens))
+
+    prompt_chars = Llm.Budget.prompt_char_budget(max_tokens: max_tokens)
 
     fixed_chars =
       Enum.sum_by(
@@ -259,7 +263,7 @@ defmodule EditorWeb.EditorLlm do
              tool_choice: tool_choice_for(question),
              workspace_root: cwd,
              max_tool_rounds: Llm.Settings.max_tool_rounds(),
-             max_tokens: @tool_chat_max_tokens
+             max_tokens: max_tokens
            ) do
       {:ok,
        %{

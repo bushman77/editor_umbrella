@@ -179,12 +179,35 @@ LLM_PROFILE=qwen3.6-35b mix phx.server   # default profile: qwen3-4b
 Each profile sets the GGUF path, `context_size`, `max_tokens`, `micro_batch_size`,
 a `sampling:` list, and `extra_args` appended verbatim to the `llama-server` command.
 
-`Llm.LlamaServer` reads its llama.cpp path, bind address, Qwen3 chat-template flags,
+`Llm.LlamaServer` reads its llama.cpp path, bind address, chat-template flags,
 sampling defaults, and startup timing from `config :llm`. Paths that can contain
 `~` are expanded before use.
 
 The default config assumes a local `llama.cpp` checkout at `~/llama.cpp` with the
 server executable at `~/llama.cpp/build/bin/llama-server`.
+
+### Ternary Bonsai 2.5 27B on Linux
+
+The `bonsai-2.5-27b` profile uses the [PrismML CUDA build](https://github.com/PrismML-Eng/llama.cpp/releases/tag/prism-b12368-cefef7c)
+and the [PTQ1_0 weights](https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF/blob/main/Ternary-Bonsai-2.5-27B-PTQ1_0.gguf).
+It expects these files in your home directory.
+
+- `~/opt/bonsai/bin/llama-server` with the bundled shared libraries alongside it
+- `~/models/Ternary-Bonsai-2.5-27B-PTQ1_0.gguf`
+
+Stop any standalone model server on port 8090 first to free GPU memory.
+The editor manages its own server on `127.0.0.1:8000`. Select **Settings → Profile →
+bonsai-2.5-27b** and save, or run this from the umbrella root for one session.
+
+```bash
+LLM_PROFILE=bonsai-2.5-27b mix phx.server
+```
+
+The profile uses 48 GPU layers, 8 CPU threads, flash attention and one slot.
+The 8,192-token window includes up to 2,048 output tokens so the editor can
+send tool definitions and code. If GPU memory runs out, lower `gpu_layers`
+in the Bonsai profile. Only the spawned server gets the bundled library path.
+Selecting a Qwen profile restores the stock executable and automatic GPU offload.
 
 ### Settings menu
 
