@@ -100,8 +100,20 @@ defmodule Llm.Budget do
   def message_tokens(message, counter \\ &estimate_tokens/1) when is_map(message) do
     content =
       case field(message, :content) do
-        text when is_binary(text) -> counter.(text)
-        _none -> 0
+        text when is_binary(text) ->
+          counter.(text)
+
+        parts when is_list(parts) ->
+          Enum.sum_by(parts, fn part ->
+            case field(part, :type) do
+              "text" -> counter.(field(part, :text) || "")
+              "image_url" -> Llm.Vision.image_tokens()
+              _ -> 0
+            end
+          end)
+
+        _none ->
+          0
       end
 
     tool_calls =

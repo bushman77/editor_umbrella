@@ -350,7 +350,8 @@ defmodule Llm.LlamaServer do
       {"--ubatch-size", micro_batch_size()}
     ]
 
-    Enum.flat_map(options, &to_argv/1) ++ Application.get_env(:llm, :extra_args, [])
+    Enum.flat_map(options, &to_argv/1) ++
+      Llm.Vision.server_args() ++ Application.get_env(:llm, :extra_args, [])
   end
 
   # nil / false -> omitted, true -> bare flag, anything else -> flag + value

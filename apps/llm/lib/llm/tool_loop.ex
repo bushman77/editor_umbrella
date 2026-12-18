@@ -345,6 +345,14 @@ defmodule Llm.ToolLoop do
     end
   end
 
+  defp question_text(parts) when is_list(parts) do
+    Enum.find_value(parts, fn
+      %{type: "text", text: text} -> question_text(text)
+      %{"type" => "text", "text" => text} -> question_text(text)
+      _ -> nil
+    end)
+  end
+
   defp question_text(_content), do: nil
 
   defp message_role(message), do: Map.get(message, :role) || Map.get(message, "role")

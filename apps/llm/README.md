@@ -209,6 +209,31 @@ send tool definitions and code. If GPU memory runs out, lower `gpu_layers`
 in the Bonsai profile. Only the spawned server gets the bundled library path.
 Selecting a Qwen profile restores the stock executable and automatic GPU offload.
 
+### Screenshots and images
+
+For optional vision support, download the matching Q8_0 projector alongside
+the Bonsai model. Restart the editor's model server after downloading it.
+
+```bash
+mkdir -p ~/models
+curl -fL -C - --retry 5 --progress-bar \
+  -o ~/models/Ternary-Bonsai-2.5-27B-mmproj-Q8_0.gguf \
+  https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF/resolve/main/Ternary-Bonsai-2.5-27B-mmproj-Q8_0.gguf
+```
+
+In **Ask LLM**, paste a screenshot into the question field, drop it onto the
+form, or choose **Attach**. Check the preview and use the × button to remove it.
+Send one PNG or JPEG up to 8 MB with your question. With an empty question,
+the editor asks Bonsai to describe the image.
+
+The editor sends the image with the current question and available code context
+to the local server. Chat history keeps the question and response. Attach the
+image again if you need the model to see it on a later turn.
+
+The managed server keeps the projector in system RAM and limits each image to
+1,024 tokens. Crop small text or errors for better legibility. Without the
+projector, Bonsai still starts in text mode. Qwen profiles remain text-only.
+
 ### Settings menu
 
 The ☰ **Settings** button at the bottom of the editor sidebar (`EditorWeb.SettingsMenu`)

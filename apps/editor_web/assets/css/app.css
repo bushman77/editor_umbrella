@@ -222,3 +222,9 @@
   background: rgb(68 255 120 / 0.1);
   text-shadow: 0 0 7px rgb(140 255 158 / 0.35);
 }
+
+#llm-form.phx-drop-target-active {
+  outline: 2px dashed #8cff9e;
+  outline-offset: 5px;
+  border-radius: 4px;
+}

@@ -6,6 +6,7 @@ defmodule EditorWeb.EditorLive do
   alias EditorWeb.WorkspaceProjects
   alias Editor.Workspaces
   alias EditorWeb.EditorLlm
+  alias EditorWeb.LlmImage
   alias EditorWeb.EditorState
   alias EditorWeb.SettingsMenu
   alias EditorWeb.EditorWorkspace, as: Workspace
@@ -55,6 +56,7 @@ defmodule EditorWeb.EditorLive do
     socket =
       socket
       |> base_assigns(workspace_root, cwd)
+      |> LlmImage.init()
       |> maybe_restore_selected_file(stored_file_path)
       |> restore_llm_state(stored_llm_modal_open)
       |> SettingsMenu.check_status()
@@ -89,6 +91,7 @@ defmodule EditorWeb.EditorLive do
       conversation ->
         {:noreply,
          socket
+         |> LlmImage.clear()
          |> assign(:llm_conversation_id, conversation.id)
          |> assign(:llm_messages, Map.get(conversation, :messages, []))
          |> assign(:llm_response, latest_assistant_message(conversation))
@@ -294,6 +297,7 @@ defmodule EditorWeb.EditorLive do
   def handle_event("open_llm", _params, socket) do
     {:noreply,
      socket
+     |> LlmImage.refresh()
      |> assign(:llm_modal_open?, true)
      |> assign(:llm_loading?, false)
      |> assign(:llm_error, nil)}
@@ -303,6 +307,7 @@ defmodule EditorWeb.EditorLive do
   def handle_event("close_llm", _params, socket) do
     {:noreply,
      socket
+     |> LlmImage.clear()
      |> assign(:llm_modal_open?, false)
      |> assign(:llm_loading?, false)}
   end
@@ -359,26 +364,35 @@ defmodule EditorWeb.EditorLive do
     end
   end
 
+  def handle_event("validate_llm", _params, socket), do: {:noreply, socket}
+
+  def handle_event("remove_llm_image", _params, socket) do
+    {:noreply, LlmImage.clear(socket)}
+  end
+
   def handle_event("ask_llm", %{"llm" => %{"question" => question}}, socket) do
-    case EditorLlm.prepare_request(llm_request_assigns(socket.assigns), question) do
-      {:noop, :loading} ->
-        {:noreply, socket}
+    request_assigns = llm_request_assigns(socket.assigns)
+    question = String.trim(question || "")
 
-      {:error, socket_updates} ->
-        {:noreply, EditorLlm.apply_updates(socket, socket_updates)}
+    question =
+      if question == "" and socket.assigns.uploads.llm_image.entries != [],
+        do: "Describe this image.",
+        else: question
 
-      {:ok, prepared} ->
-        request_assigns = llm_request_assigns(socket.assigns)
-        trimmed_question = String.trim(question || "")
-
-        {:noreply,
-         socket
-         |> EditorLlm.apply_updates(prepared.socket_updates)
-         |> assign(:llm_form, to_form(%{"question" => ""}, as: :llm))
-         |> push_event("editor:clear_llm_input", %{})
-         |> start_async(:ask_llm, fn ->
-           EditorLlm.tool_agent_chat(request_assigns, trimmed_question)
-         end)}
+    with {:ok, prepared} <- EditorLlm.prepare_request(request_assigns, question),
+         {:ok, image} <- LlmImage.consume(socket) do
+      {:noreply,
+       socket
+       |> EditorLlm.apply_updates(prepared.socket_updates)
+       |> assign(:llm_form, to_form(%{"question" => ""}, as: :llm))
+       |> push_event("editor:clear_llm_input", %{})
+       |> start_async(:ask_llm, fn ->
+         EditorLlm.tool_agent_chat(request_assigns, question, image)
+       end)}
+    else
+      {:noop, :loading} -> {:noreply, socket}
+      {:error, message} when is_binary(message) -> {:noreply, assign(socket, :llm_error, message)}
+      {:error, updates} -> {:noreply, EditorLlm.apply_updates(socket, updates)}
     end
   end
 
@@ -399,6 +413,8 @@ defmodule EditorWeb.EditorLive do
       {:ok, settings, %{restart_required?: true}} ->
         {:noreply,
          socket
+         |> LlmImage.clear()
+         |> LlmImage.refresh()
          |> SettingsMenu.assign_form(settings)
          |> put_flash(:info, "Settings saved. Restarting llama-server with #{settings.profile}.")
          |> SettingsMenu.restart()}
@@ -1520,24 +1536,39 @@ defmodule EditorWeb.EditorLive do
                   <.form
                     for={@llm_form}
                     id="llm-form"
-                    phx-submit={JS.push("ask_llm") |> JS.dispatch("reset", to: "#llm-form")}
+                    phx-hook="LlmComposer"
+                    phx-submit="ask_llm"
+                    phx-change="validate_llm"
+                    phx-drop-target={if match?({:ok, _}, @llm_vision), do: @uploads.llm_image.ref}
                     class="space-y-3"
                   >
                     <.input
                       field={@llm_form[:question]}
                       id="llm-question"
                       type="text"
-                      phx-hook="ClearLlmInput"
+                      phx-debounce="blur"
                       placeholder="Ask about the current file or folder"
                       class="llm-crt-input w-full rounded px-3 py-2 text-sm outline-none transition"
                     />
 
-                    <div class="flex justify-end">
+                    <div class="flex items-center justify-end gap-3">
+                      <LlmImage.picker
+                        :if={match?({:ok, _}, @llm_vision)}
+                        upload={@uploads.llm_image}
+                        loading={@llm_loading?}
+                      />
+                      <p
+                        :if={@llm_vision == :missing}
+                        id="llm-vision-missing"
+                        class="llm-crt-muted flex-1 text-xs"
+                      >
+                        Install the Bonsai Q8_0 vision projector and restart the model to attach images.
+                      </p>
                       <button
                         id="submit-llm-button"
                         type="submit"
                         class="llm-crt-button rounded px-3 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50"
-                        disabled={@llm_loading?}
+                        disabled={@llm_loading? or @uploads.llm_image.errors != []}
                       >
                         {if @llm_loading?, do: "Asking...", else: "Ask"}
                       </button>
@@ -1834,7 +1865,8 @@ defmodule EditorWeb.EditorLive do
     end
   end
 
-  defp reset_llm_conversation(socket, cwd), do: EditorLlm.reset_conversation(socket, cwd)
+  defp reset_llm_conversation(socket, cwd),
+    do: socket |> LlmImage.clear() |> EditorLlm.reset_conversation(cwd)
 
   defp delete_active_llm_conversation(socket) do
     Llm.Conversation.delete(socket.assigns.llm_conversation_id)

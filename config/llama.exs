@@ -24,6 +24,7 @@ profiles = %{
   "bonsai-2.5-27b" => %{
     name: "Ternary-Bonsai-2.5-27B-PTQ1_0",
     path: "~/models/Ternary-Bonsai-2.5-27B-PTQ1_0.gguf",
+    mmproj: "~/models/Ternary-Bonsai-2.5-27B-mmproj-Q8_0.gguf",
     llama_dir: "~/opt/bonsai",
     llama_server_path: "bin/llama-server",
     bundled_libs: true,
