@@ -184,7 +184,7 @@ defmodule Llm.ToolLoop do
       Enum.map(tool_calls, fn tool_call ->
         tool_call
         |> execute_tool_call()
-        |> annotate_tool_result()
+        |> annotate_tool_result(tool_call.name)
         |> tool_result_message(tool_call, limit)
       end)
 
@@ -217,19 +217,47 @@ defmodule Llm.ToolLoop do
   Adds guidance to failed, partial and empty tool results. Small models tend to treat a
   failed tool as permission to guess; a note right next to the error is far
   harder to ignore than a rule thousands of tokens earlier in the prompt.
-  """
-  @spec annotate_tool_result(map()) :: map()
-  def annotate_tool_result(%{ok: false} = result), do: Map.put(result, :note, @failed_tool_note)
 
-  def annotate_tool_result(%{ok: true, result: %{matches: _, truncated: true}} = result) do
-    Map.put(
-      result,
+  A result that carries a `:truncated` flag also gets an explicit `:complete`
+  field, and a partial one gets the exact follow-up call in its `:note`. The
+  cursor alone (`next_entry`, `next_line`) is a bare number buried in JSON;
+  models read the note and ignore the number.
+
+  `tool_name` names the tool in that follow-up call. It is optional so callers
+  that only have the result keep working.
+  """
+  @spec annotate_tool_result(map(), String.t() | nil) :: map()
+  def annotate_tool_result(result, tool_name \\ nil)
+
+  def annotate_tool_result(%{ok: false} = result, _tool_name),
+    do: Map.put(result, :note, @failed_tool_note)
+
+  def annotate_tool_result(
+        %{ok: true, result: %{truncated: true, next_entry: next} = page} = result,
+        tool_name
+      )
+      when is_integer(next) do
+    partial(result, page, tool_name, "start_entry", next, entry_range(page))
+  end
+
+  def annotate_tool_result(
+        %{ok: true, result: %{truncated: true, next_line: next} = page} = result,
+        tool_name
+      )
+      when is_integer(next) do
+    partial(result, page, tool_name, "start_line", next, line_range(page))
+  end
+
+  def annotate_tool_result(%{ok: true, result: %{matches: _, truncated: true} = page} = result, _) do
+    result
+    |> put_complete(page, false)
+    |> Map.put(
       :note,
       "Search is partial. Narrow the path or query before drawing conclusions."
     )
   end
 
-  def annotate_tool_result(%{ok: true, result: %{matches: []}} = result) do
+  def annotate_tool_result(%{ok: true, result: %{matches: []}} = result, _tool_name) do
     Map.put(
       result,
       :note,
@@ -237,7 +265,51 @@ defmodule Llm.ToolLoop do
     )
   end
 
-  def annotate_tool_result(result) when is_map(result), do: result
+  # Truncated with no cursor to resume from: say so rather than let the model
+  # read a prefix as the whole thing.
+  def annotate_tool_result(%{ok: true, result: %{truncated: true} = page} = result, _tool_name) do
+    result
+    |> put_complete(page, false)
+    |> Map.put(
+      :note,
+      "Partial result, and this tool cannot resume from here. Narrow the request before drawing conclusions."
+    )
+  end
+
+  def annotate_tool_result(%{ok: true, result: %{truncated: false} = page} = result, _tool_name),
+    do: put_complete(result, page, true)
+
+  def annotate_tool_result(result, _tool_name) when is_map(result), do: result
+
+  defp partial(result, page, tool_name, argument, next, returned) do
+    result
+    |> put_complete(page, false)
+    |> Map.put(
+      :note,
+      "Partial: #{returned}. Not everything. Call #{tool_name || "this tool"} again with the " <>
+        "same arguments and #{argument}=#{next} for the next page; repeat until a page has " <>
+        "complete=true. Do not answer from this page alone."
+    )
+  end
+
+  defp put_complete(result, page, complete?),
+    do: Map.put(result, :result, Map.put(page, :complete, complete?))
+
+  defp entry_range(%{start_entry: start, count: count} = page) do
+    "entries #{start}-#{start + count - 1}#{of_path(page)}"
+  end
+
+  defp entry_range(page), do: "part of the listing#{of_path(page)}"
+
+  defp line_range(%{start_line: start, end_line: last} = page) do
+    "lines #{start}-#{last}#{of_path(page)}"
+  end
+
+  defp line_range(page), do: "part of the content#{of_path(page)}"
+
+  defp of_path(%{path: "."}), do: ""
+  defp of_path(%{path: path}) when is_binary(path), do: " of #{path}"
+  defp of_path(_page), do: ""
 
   defp strip_replayed_content(content) when is_binary(content),
     do: Llm.ModelOutput.strip_reasoning(content)
@@ -275,7 +347,10 @@ defmodule Llm.ToolLoop do
   # Tool results are capped so one large file read cannot overflow the
   # model's context window (editor_read_file allows up to 200 KB).
   defp tool_result_message(result, tool_call, limit) do
-    Llm.Client.tool_result_message(tool_call, Llm.ToolLoop.Page.encode(result, limit))
+    Llm.Client.tool_result_message(
+      tool_call,
+      Llm.ToolLoop.Page.encode(result, limit, tool_call.name)
+    )
   end
 
   defp opts_after_tool_round(opts) do

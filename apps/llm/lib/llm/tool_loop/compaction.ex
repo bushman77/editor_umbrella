@@ -155,9 +155,29 @@ defmodule Llm.ToolLoop.Compaction do
     compacted =
       String.slice(text, 0, keep_chars) <>
         "\n#{@marker} this #{name} result was #{String.length(text)} characters; only the " <>
-        "start is kept. Call the tool again with a narrower request if you need the rest.]"
+        "start is kept.#{resume_hint(text, name)}]"
 
     put_content(message, compacted)
+  end
+
+  # Jason serialises map keys in term order, so the bulk field (`content`,
+  # `files`) is written before its cursor (`next_line`, `next_entry`) and the
+  # note that explains it. A prefix slice therefore drops exactly the part the
+  # model needs to ask for the rest, so carry it past the slice.
+  defp resume_hint(text, name) do
+    case Jason.decode(text) do
+      {:ok, %{"note" => note}} when is_binary(note) ->
+        " #{note}"
+
+      {:ok, %{"result" => %{"next_entry" => next}}} when is_integer(next) ->
+        " Call #{name} again with start_entry=#{next} for the rest."
+
+      {:ok, %{"result" => %{"next_line" => next}}} when is_integer(next) ->
+        " Call #{name} again with start_line=#{next} for the rest."
+
+      _other ->
+        " Call the tool again with a narrower request if you need the rest."
+    end
   end
 
   # -- step 2: history ---------------------------------------------------------

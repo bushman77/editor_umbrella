@@ -19,6 +19,9 @@ defmodule Llm.ToolRouter do
 
   @default_max_read_bytes 200_000
 
+  # One page of git text output. Page.encode may page it smaller still.
+  @git_page_max_bytes 20_000
+
   @spec tools() :: [map()]
   def tools do
     [
@@ -51,7 +54,7 @@ defmodule Llm.ToolRouter do
         function: %{
           name: "editor_git_diff_stat",
           description:
-            "Shows a compact summary of which files changed and how many insertions/deletions. Faster than full diff for understanding scope of changes.",
+            "Shows a compact summary of which files changed and how many insertions/deletions. Faster than full diff for understanding scope of changes. Paged: resume with start_line set to next_line.",
           parameters: %{
             type: "object",
             properties: %{
@@ -61,6 +64,11 @@ defmodule Llm.ToolRouter do
                 type: "string",
                 description:
                   "Optional commit/branch to compare against HEAD. Defaults to HEAD (uncommitted changes)."
+              },
+              start_line: %{
+                type: "integer",
+                minimum: 1,
+                description: "First line (default 1). Resume with next_line."
               }
             },
             required: ["root"]
@@ -145,7 +153,7 @@ defmodule Llm.ToolRouter do
         function: %{
           name: "editor_git_diff",
           description:
-            "Shows git diffs. With no mode it shows only UNCOMMITTED changes (working tree vs HEAD). To see what a past commit changed, use mode 'commit' with a hash from editor_git_log. Optional path limits to a specific file or directory.",
+            "Shows git diffs. With no mode it shows only UNCOMMITTED changes (working tree vs HEAD). To see what a past commit changed, use mode 'commit' with a hash from editor_git_log. Optional path limits to a specific file or directory. Long diffs are paged: resume with start_line set to next_line until a page reports complete.",
           parameters: %{
             type: "object",
             properties: %{
@@ -168,6 +176,11 @@ defmodule Llm.ToolRouter do
               ref2: %{
                 type: "string",
                 description: "Second ref for 'between' mode (commit hash, branch, or tag)."
+              },
+              start_line: %{
+                type: "integer",
+                minimum: 1,
+                description: "First line (default 1). Resume with next_line."
               }
             },
             required: ["root"]
@@ -443,19 +456,22 @@ defmodule Llm.ToolRouter do
          {:ok, ref} <- optional_string(args, "ref", nil),
          {:ok, ref2} <- optional_string(args, "ref2", nil),
          :ok <- validate_diff_refs(mode, ref, ref2),
+         {:ok, start_line} <- positive_integer_arg(args, "start_line", 1),
          {:ok, absolute_path} <- maybe_resolve_path(absolute_root, path_arg),
          {:ok, git_args} <- build_diff_args(mode, ref, ref2, absolute_path),
          {:ok, output, exit_status} <- run_git(absolute_root, git_args) do
       {:ok,
-       %{
-         root: absolute_root,
-         path: path_arg,
-         mode: mode,
-         ref: ref,
-         ref2: ref2,
-         exit_status: exit_status,
-         diff: truncate_git_output(output)
-       }}
+       Map.merge(
+         %{
+           root: absolute_root,
+           path: path_arg,
+           mode: mode,
+           ref: ref,
+           ref2: ref2,
+           exit_status: exit_status
+         },
+         page_git_output(output, start_line)
+       )}
     end
   end
 
@@ -465,17 +481,20 @@ defmodule Llm.ToolRouter do
          :ok <- ensure_git_repo(absolute_root),
          {:ok, path_arg} <- optional_string(args, "path", nil),
          {:ok, ref} <- optional_string(args, "ref", "HEAD"),
+         {:ok, start_line} <- positive_integer_arg(args, "start_line", 1),
          {:ok, absolute_path} <- maybe_resolve_path(absolute_root, path_arg),
          {:ok, output, exit_status} <-
            run_git(absolute_root, ["diff", "--stat", ref] ++ path_args(absolute_path)) do
       {:ok,
-       %{
-         root: absolute_root,
-         path: path_arg,
-         ref: ref,
-         exit_status: exit_status,
-         stat: truncate_git_output(output)
-       }}
+       Map.merge(
+         %{
+           root: absolute_root,
+           path: path_arg,
+           ref: ref,
+           exit_status: exit_status
+         },
+         page_git_output(output, start_line)
+       )}
     end
   end
 
@@ -1364,6 +1383,54 @@ defmodule Llm.ToolRouter do
         "\n\n[Git output truncated. #{String.length(output) - max_chars} characters omitted.]"
     else
       output
+    end
+  end
+
+  # Git text output is paged exactly like `editor_read_file`: whole lines from
+  # `start_line`, bounded by bytes, plus `next_line` to resume. The old
+  # behaviour sliced the output and said how much was dropped, which told the
+  # model what it was missing but gave it no way to ask for it.
+  defp page_git_output(output, start_line) do
+    lines = split_keeping_newlines(output)
+    total = length(lines)
+    {taken, bytes} = take_within_bytes(Enum.drop(lines, start_line - 1), @git_page_max_bytes)
+    count = length(taken)
+    end_line = start_line + count - 1
+    truncated? = start_line - 1 + count < total
+
+    %{
+      content: IO.iodata_to_binary(taken),
+      start_line: start_line,
+      end_line: end_line,
+      next_line: if(truncated?, do: end_line + 1),
+      total_lines: total,
+      returned_bytes: bytes,
+      truncated: truncated?
+    }
+  end
+
+  defp split_keeping_newlines(""), do: []
+
+  defp split_keeping_newlines(text) do
+    {body, [last]} = text |> String.split("\n") |> Enum.split(-1)
+    terminated = Enum.map(body, &(&1 <> "\n"))
+
+    if last == "", do: terminated, else: terminated ++ [last]
+  end
+
+  # Always takes at least one line, so a single line longer than the budget
+  # still makes progress instead of returning an empty page forever.
+  defp take_within_bytes(lines, max_bytes), do: take_within_bytes(lines, max_bytes, [], 0)
+
+  defp take_within_bytes([], _max_bytes, taken, bytes), do: {Enum.reverse(taken), bytes}
+
+  defp take_within_bytes([line | rest], max_bytes, taken, bytes) do
+    size = byte_size(line)
+
+    cond do
+      taken == [] -> take_within_bytes(rest, max_bytes, [line], size)
+      bytes + size > max_bytes -> {Enum.reverse(taken), bytes}
+      true -> take_within_bytes(rest, max_bytes, [line | taken], bytes + size)
     end
   end
 

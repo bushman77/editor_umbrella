@@ -9,6 +9,9 @@ defmodule Llm.ToolLoopBudgetTest do
   @context_size 49_152
   @max_tokens 4_096
   @question "Where is the 500-credit payout added, and what stops it paying twice?"
+  # Room left under the budget by the padded request: enough that it fits with
+  # the tool schemas, far less than one large read's result.
+  @slack_tokens 20
 
   setup do
     saved = Map.new([:context_size, :max_tokens], &{&1, Application.fetch_env(:llm, &1)})
@@ -128,13 +131,14 @@ defmodule Llm.ToolLoopBudgetTest do
     assert ScriptedClient.requests() == []
   end
 
-  test "a full context ends with a tool-free answer request", %{root: root} do
+  test "a full context ends with a tool-free answer request", %{root: root, budget: budget} do
     # A current request so large that, after the first read, only a
     # tool-free request still fits.
-    padding = %{
-      role: "user",
-      content: "User question:\n#{@question}\n" <> String.duplicate("x ", 55_000)
-    }
+    #
+    # The padding is derived from the budget rather than fixed: the request has
+    # to land just inside it, and a fixed size silently stops doing that when
+    # the tool schemas change size.
+    padding = %{role: "user", content: fill_to_budget(budget, @slack_tokens)}
 
     ScriptedClient.script(read_calls(root, 1) ++ [ScriptedClient.answer("final")])
     assert {:ok, "final"} = run([%{role: "system", content: "rules"}, padding], root)
@@ -143,6 +147,25 @@ defmodule Llm.ToolLoopBudgetTest do
     assert first.tools != []
     assert last.tools == []
     assert List.last(last.messages).content =~ "The context window is full"
+  end
+
+  # Text that brings a `[system, user]` request with the tool schemas to
+  # `slack` tokens below `budget`. `Budget.estimate_tokens/1` charges
+  # ceil(chars * 11 / 30), and each "x " repeat is two characters.
+  defp fill_to_budget(budget, slack) do
+    header = "User question:\n#{@question}\n"
+
+    frame = [
+      %{role: "system", content: "rules"},
+      %{role: "user", content: header}
+    ]
+
+    room =
+      budget -
+        Budget.request_tokens(frame, Llm.ToolRouter.tools(), counter: &Budget.estimate_tokens/1) -
+        slack
+
+    header <> String.duplicate("x ", div(room * 30, 11 * 2))
   end
 
   defp content(message) do
