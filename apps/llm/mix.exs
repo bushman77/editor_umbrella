@@ -29,10 +29,21 @@ defmodule Llm.MixProject do
   defp deps do
     [
       {:jason, "~> 1.4"},
-      {:req, "~> 0.5"},
-      # In-process GGUF backend (Llm.CppClient). Only loaded when the :llm
-      # :backend is :cpp; the HTTP backend needs nothing from it.
-      {:llama_cpp_ex, "~> 0.8.40", optional: true}
-    ]
+      {:req, "~> 0.5"}
+    ] ++ cpp_backend_deps()
+  end
+
+  # The in-process backend (Llm.CppClient) builds C++ NIFs, so it is opt-in:
+  #
+  #     LLM_CPP_BACKEND=1 mix deps.get
+  #
+  # `optional: true` does NOT do this -- it only tells libraries that depend on
+  # this app that they need not supply the package. For the app declaring it,
+  # Mix still refuses to compile until the dependency is fetched, which blocks
+  # boot for everyone on the HTTP backend.
+  defp cpp_backend_deps do
+    if System.get_env("LLM_CPP_BACKEND") in ~w(1 true),
+      do: [{:llama_cpp_ex, "~> 0.8.40"}],
+      else: []
   end
 end

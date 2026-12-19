@@ -18,7 +18,8 @@ import Config
 #     config :llm, backend: :http   # default: external llama-server over HTTP
 #     config :llm, backend: :cpp    # in-process LlamaCppEx NIFs
 #
-# :cpp needs the optional :llama_cpp_ex dep (mix deps.get) and OTP 26+ for the
+# :cpp needs LLM_CPP_BACKEND=1 mix deps.get (it builds C++ NIFs, so it is
+# opt-in and absent by default) and OTP 26+ for the
 # precompiled NIFs. It has no vision support, so Llm.backend/0 falls back to
 # :http automatically for any profile with an mmproj -- screenshot
 # investigation keeps working rather than silently losing the projector.

@@ -13,6 +13,9 @@ defmodule Llm.CppModel do
 
   use GenServer
 
+  # Absent unless LLM_CPP_BACKEND=1 at deps.get time.
+  @compile {:no_warn_undefined, LlamaCppEx}
+
   require Logger
 
   @type state :: %{model: term() | nil, path: String.t() | nil, error: term() | nil}

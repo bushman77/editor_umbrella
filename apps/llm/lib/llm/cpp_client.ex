@@ -41,6 +41,9 @@ defmodule Llm.CppClient do
 
   require Logger
 
+  # Absent unless LLM_CPP_BACKEND=1 at deps.get time.
+  @compile {:no_warn_undefined, LlamaCppEx}
+
   @behaviour Llm.ClientBehaviour
 
   # editor option -> LlamaCppEx option
