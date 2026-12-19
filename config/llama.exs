@@ -12,6 +12,18 @@ import Config
 #     LLM_PROFILE=qwen3.6-35b mix phx.server
 #
 # Hardware target: RTX 3060 6 GB + 16 GB system RAM.
+#
+# Inference backend:
+#
+#     config :llm, backend: :http   # default: external llama-server over HTTP
+#     config :llm, backend: :cpp    # in-process LlamaCppEx NIFs
+#
+# :cpp needs the optional :llama_cpp_ex dep (mix deps.get) and OTP 26+ for the
+# precompiled NIFs. It has no vision support, so Llm.backend/0 falls back to
+# :http automatically for any profile with an mmproj -- screenshot
+# investigation keeps working rather than silently losing the projector.
+# It also cannot take stop sequences, so loop-stopping relies on
+# Llm.ModelOutput.collapse_repetition/1 cleaning up after the fact.
 # -----------------------------------------------------------------------------
 
 # presence_penalty: Qwen suggests 0-2 to stop endless repetition. Without it

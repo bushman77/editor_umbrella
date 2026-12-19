@@ -92,11 +92,51 @@ defmodule Llm do
 
   @spec ready?() :: boolean()
   def ready? do
-    enabled?() and LlamaServer.ready?()
+    cond do
+      not enabled?() -> false
+      backend() == :cpp -> match?({:ok, _model}, Llm.CppModel.handle())
+      true -> LlamaServer.ready?()
+    end
   end
 
   @spec enabled?() :: boolean()
   def enabled? do
     Application.get_env(:llm, :enabled, true)
+  end
+
+  @doc """
+  Which inference backend is in use.
+
+    * `:http` (default) runs llama-server as an external process and talks to
+      it over HTTP. Supports vision and stop sequences.
+    * `:cpp` loads the model in-process through LlamaCppEx NIFs. No vision:
+      a profile with an `mmproj` is refused rather than silently losing image
+      input.
+  """
+  @spec backend() :: :http | :cpp
+  def backend do
+    case Application.get_env(:llm, :backend, :http) do
+      :cpp -> if vision_profile?(), do: :http, else: :cpp
+      _other -> :http
+    end
+  end
+
+  @doc "The client module for the configured backend."
+  @spec client() :: module()
+  def client do
+    case backend() do
+      :cpp -> Llm.CppClient
+      :http -> Llm.Client
+    end
+  end
+
+  # LlamaCppEx does not link libmtmd, so it cannot accept images at all.
+  # Falling back to HTTP keeps screenshot investigation working instead of
+  # quietly dropping the projector.
+  defp vision_profile? do
+    case Llm.Profiles.fetch(Llm.Profiles.current()) do
+      {:ok, %{mmproj: path}} when is_binary(path) -> true
+      _other -> false
+    end
   end
 end

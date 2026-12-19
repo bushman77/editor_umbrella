@@ -38,7 +38,7 @@ defmodule Llm.Client do
 
   @spec chat([chat_message()], keyword()) :: {:ok, String.t()} | {:error, term()}
   def chat(messages, opts \\ []) when is_list(messages) and is_list(opts) do
-    max_tokens = Keyword.get(opts, :max_tokens, default_max_tokens())
+    max_tokens = Keyword.get(opts, :max_tokens, do_default_max_tokens())
 
     with {:ok, completion} <- chat_completion(messages, opts) do
       completion_content(completion, max_tokens)
@@ -136,7 +136,7 @@ defmodule Llm.Client do
   end
 
   defp chat_payload(messages, opts) do
-    max_tokens = Keyword.get(opts, :max_tokens, default_max_tokens())
+    max_tokens = Keyword.get(opts, :max_tokens, do_default_max_tokens())
 
     %{
       model: Keyword.get(opts, :model, model_name()),
@@ -210,6 +210,19 @@ defmodule Llm.Client do
 
   defp maybe_put(payload, _key, nil), do: payload
   defp maybe_put(payload, key, value), do: Map.put(payload, key, value)
+
+  @doc """
+  Parses a `llama-server` chat-completion body into the completion map the
+  tool loop consumes. Public so an alternative backend (`Llm.CppClient`) can
+  reuse one parser instead of reimplementing content fallbacks, reasoning
+  stripping and tool-call normalization.
+  """
+  @spec parse_completion_body(response_body()) :: {:ok, chat_completion()} | {:error, term()}
+  def parse_completion_body(body), do: parse_chat_completion(body)
+
+  @doc false
+  @spec default_max_tokens() :: pos_integer()
+  def default_max_tokens, do: do_default_max_tokens()
 
   defp parse_chat_completion(body) when is_binary(body) do
     content = String.trim(body)
@@ -402,7 +415,7 @@ defmodule Llm.Client do
     Application.get_env(:llm, :model_name, @default_model_name)
   end
 
-  defp default_max_tokens do
+  defp do_default_max_tokens do
     Application.get_env(:llm, :max_tokens, @default_chat_max_tokens)
   end
 
