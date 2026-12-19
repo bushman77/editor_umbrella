@@ -57,6 +57,71 @@ defmodule Llm.BudgetTest do
     assert Budget.tool_result_char_limit() == 5_000
   end
 
+  describe "overhead that the flat baseline does not cover" do
+    test ":extra_overhead_tokens adds to the baseline, :overhead_tokens replaces it" do
+      plain = Budget.prompt_char_budget(context_size: 32_768, max_tokens: 4_096)
+
+      added =
+        Budget.prompt_char_budget(
+          context_size: 32_768,
+          max_tokens: 4_096,
+          extra_overhead_tokens: 1_024
+        )
+
+      replaced =
+        Budget.prompt_char_budget(
+          context_size: 32_768,
+          max_tokens: 4_096,
+          overhead_tokens: 1_024
+        )
+
+      assert added == plain - 1_024 * 3
+      # Replacing a 3_000 baseline with 1_024 hands the prompt MORE room, which
+      # is why a projector reserve has to be added rather than substituted.
+      assert replaced > plain
+    end
+
+    test "tools_tokens counts the schemas plus the template's allowance" do
+      assert Budget.tools_tokens([]) == 0
+
+      tools = Llm.ToolRouter.tools()
+      assert Budget.tools_tokens(tools) > Budget.estimate_tokens(Jason.encode!(tools))
+    end
+
+    test "the tool result cap prices in the schemas sent with every request" do
+      opts = [context_size: 8_192, max_tokens: 2_048]
+      tools = Llm.ToolRouter.tools()
+
+      blind = Budget.tool_result_char_limit(opts)
+      priced = Budget.tool_result_char_limit(Keyword.put(opts, :tools, tools))
+
+      assert priced < blind
+    end
+
+    test "one tool result never exceeds what the prompt has left after the schemas" do
+      tools = Llm.ToolRouter.tools()
+
+      # Every shipped profile, smallest window first.
+      for {context, output} <- [
+            {8_192, 2_048},
+            {16_384, 3_072},
+            {32_768, 4_096},
+            {49_152, 16_384}
+          ] do
+        opts = [context_size: context, max_tokens: output, tools: tools]
+        budget = Budget.context_budget(context_size: context, max_tokens: output)
+        remaining = budget - Budget.tools_tokens(tools)
+
+        cap_tokens =
+          Budget.estimate_tokens(String.duplicate("x", Budget.tool_result_char_limit(opts)))
+
+        assert cap_tokens < remaining,
+               "on a #{context} window one result may be #{cap_tokens} tokens " <>
+                 "but only #{remaining} remain after the tool schemas"
+      end
+    end
+  end
+
   test "truncate keeps short text and marks cut text" do
     assert Budget.truncate("short", 10) == "short"
 

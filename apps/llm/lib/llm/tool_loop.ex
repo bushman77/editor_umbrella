@@ -178,7 +178,12 @@ defmodule Llm.ToolLoop do
 
   defp append_tool_results(messages, completion, tool_calls, opts) do
     assistant_message = assistant_message_for_completion(completion)
-    limit = Llm.Budget.tool_result_char_limit(max_tokens: Keyword.get(opts, :max_tokens))
+
+    limit =
+      Llm.Budget.tool_result_char_limit(
+        max_tokens: Keyword.get(opts, :max_tokens),
+        tools: Keyword.get(opts, :tools, [])
+      )
 
     tool_messages =
       Enum.map(tool_calls, fn tool_call ->

@@ -88,10 +88,7 @@ defmodule Llm.Budget do
       when is_list(messages) and is_list(tools) do
     counter = Keyword.get(opts, :counter, &estimate_tokens/1)
 
-    tools_tokens =
-      if tools == [], do: 0, else: @tools_overhead_tokens + counter.(Jason.encode!(tools))
-
-    @request_overhead_tokens + tools_tokens +
+    @request_overhead_tokens + tools_tokens(tools, counter: counter) +
       Enum.reduce(messages, 0, fn message, acc -> acc + message_tokens(message, counter) end)
   end
 
@@ -189,7 +186,14 @@ defmodule Llm.Budget do
   def prompt_char_budget(opts \\ []) do
     context = option(opts, :context_size, :context_size, @default_context_size)
     output = option(opts, :max_tokens, :max_tokens, @default_max_tokens)
-    overhead = option(opts, :overhead_tokens, :prompt_overhead_tokens, @default_overhead_tokens)
+
+    # `:overhead_tokens` replaces the baseline; `:extra_overhead_tokens` adds
+    # to it. A caller reserving room for something the baseline does not cover
+    # (a projector, the tool schemas) wants to add, not replace: replacing it
+    # with a smaller number hands the prompt MORE room than a plain turn gets.
+    overhead =
+      option(opts, :overhead_tokens, :prompt_overhead_tokens, @default_overhead_tokens) +
+        Keyword.get(opts, :extra_overhead_tokens, 0)
 
     # A huge configured n_predict (e.g. 16k on a 49k window) must not starve
     # the prompt, so never reserve more than half the window for output.
@@ -201,6 +205,11 @@ defmodule Llm.Budget do
   @doc """
   Maximum characters for a single tool result fed back to the model.
   Defaults to a third of the prompt budget so a few tool rounds still fit.
+
+  Pass `:tools` so the schemas sent with every request are priced in. Without
+  it the cap is measured against a budget the schemas have already spent: on a
+  small window that sizes one result larger than the whole remaining prompt,
+  and the loop goes over budget on its first tool call.
   """
   @spec tool_result_char_limit(keyword()) :: pos_integer()
   def tool_result_char_limit(opts \\ []) do
@@ -210,9 +219,38 @@ defmodule Llm.Budget do
 
       _other ->
         opts
+        |> reserve_tool_schemas()
         |> prompt_char_budget()
         |> div(3)
         |> max(@min_tool_result_chars)
+    end
+  end
+
+  @doc """
+  Tokens the tool schemas occupy in every request, including the template's
+  own allowance for them. Zero when there are no tools.
+  """
+  @spec tools_tokens([map()], keyword()) :: non_neg_integer()
+  def tools_tokens(tools, opts \\ []) when is_list(tools) do
+    case tools do
+      [] ->
+        0
+
+      tools ->
+        counter = Keyword.get(opts, :counter, &estimate_tokens/1)
+        @tools_overhead_tokens + counter.(Jason.encode!(tools))
+    end
+  end
+
+  defp reserve_tool_schemas(opts) do
+    case tools_tokens(Keyword.get(opts, :tools, [])) do
+      0 ->
+        Keyword.delete(opts, :tools)
+
+      tokens ->
+        opts
+        |> Keyword.delete(:tools)
+        |> Keyword.update(:extra_overhead_tokens, tokens, &(&1 + tokens))
     end
   end
 

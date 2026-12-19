@@ -230,13 +230,13 @@ defmodule EditorWeb.EditorLlm do
     max_tokens =
       min(@tool_chat_max_tokens, Application.get_env(:llm, :max_tokens, @tool_chat_max_tokens))
 
-    # For an image turn reserve the projector cap before sharing the remaining
-    # context. The tool loop checks the full request including schemas.
+    # For an image turn reserve the projector cap on TOP of the usual overhead,
+    # not instead of it. The tool loop checks the full request including schemas.
     prompt_chars =
       if image do
         Llm.Budget.prompt_char_budget(
           max_tokens: max_tokens,
-          overhead_tokens: Llm.Vision.image_tokens()
+          extra_overhead_tokens: Llm.Vision.image_tokens()
         )
       else
         Llm.Budget.prompt_char_budget(max_tokens: max_tokens)
@@ -280,7 +280,7 @@ defmodule EditorWeb.EditorLlm do
 
     with {:ok, response} <-
            Llm.tool_chat(messages,
-             tools: editor_tools(image),
+             tools: editor_tools(image, max_tokens),
              tool_choice: tool_choice_for(question),
              workspace_root: cwd,
              max_tool_rounds: Llm.Settings.max_tool_rounds(),
@@ -1036,14 +1036,23 @@ defmodule EditorWeb.EditorLlm do
   defp pluralize(1, word), do: word
   defp pluralize(_count, word), do: word <> "s"
 
-  # Make room for a screenshot without dropping tools. Keep each function's
-  # description, argument names, types, constraints and required fields.
-  defp editor_tools(image) when is_binary(image) do
-    Enum.map(editor_tools(nil), fn tool ->
-      update_in(tool, [:function, :parameters, :properties], fn properties ->
-        Map.new(properties, fn {key, schema} -> {key, Map.delete(schema, :description)} end)
+  # Make room for a screenshot, or for a small context window, without dropping
+  # tools. Keep each function's description, argument names, types, constraints
+  # and required fields; only the per-argument prose goes. The paging guidance
+  # lives in the function descriptions and in each partial result's note, so it
+  # survives this.
+  defp editor_tools(image, max_tokens) do
+    tools = editor_tools(nil)
+
+    if is_binary(image) or schemas_crowd_budget?(tools, max_tokens) do
+      Enum.map(tools, fn tool ->
+        update_in(tool, [:function, :parameters, :properties], fn properties ->
+          Map.new(properties, fn {key, schema} -> {key, Map.delete(schema, :description)} end)
+        end)
       end)
-    end)
+    else
+      tools
+    end
   end
 
   defp editor_tools(nil) do
@@ -1052,6 +1061,15 @@ defmodule EditorWeb.EditorLlm do
       name = get_in(tool, [:function, :name]) || get_in(tool, ["function", "name"])
       name == "echo_hello_world"
     end)
+  end
+
+  # On a small window the argument prose costs more than it earns: it competes
+  # directly with the source the model is trying to read. A third of the prompt
+  # budget is the point where the schemas are crowding out the evidence.
+  defp schemas_crowd_budget?(tools, max_tokens) do
+    budget = Llm.Budget.context_budget(max_tokens: max_tokens)
+
+    Llm.Budget.tools_tokens(tools) * 3 > budget
   end
 
   defp tool_choice_for(question) do
