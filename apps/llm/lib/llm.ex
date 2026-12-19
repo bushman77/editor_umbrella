@@ -28,8 +28,8 @@ defmodule Llm do
 
   def chat(messages, opts) when is_list(messages) and is_list(opts) do
     if enabled?() do
-      with :ok <- LlamaServer.ensure_running() do
-        Client.chat(messages, opts)
+      with :ok <- ensure_backend_ready() do
+        client().chat(messages, opts)
       end
     else
       {:error, :llm_disabled}
@@ -51,10 +51,11 @@ defmodule Llm do
 
   def tool_chat(messages, opts) when is_list(messages) and is_list(opts) do
     if enabled?() do
-      with :ok <- LlamaServer.ensure_running() do
+      with :ok <- ensure_backend_ready() do
         opts =
           opts
           |> Keyword.put_new(:max_tokens, 2_048)
+          |> Keyword.put_new(:client, client())
 
         Llm.ToolLoop.run(messages, opts)
       end
@@ -72,11 +73,27 @@ defmodule Llm do
 
   @spec status() :: status()
   def status do
-    if enabled?() do
-      LlamaServer.status()
-      |> Map.put(:enabled?, true)
-    else
-      %{enabled?: false, ready?: false, reason: :llm_disabled}
+    cond do
+      not enabled?() ->
+        %{enabled?: false, ready?: false, reason: :llm_disabled}
+
+      backend() == :cpp ->
+        cpp_status()
+
+      true ->
+        LlamaServer.status()
+        |> Map.put(:enabled?, true)
+        |> Map.put(:backend, :http)
+    end
+  end
+
+  defp cpp_status do
+    case Llm.CppModel.handle() do
+      {:ok, _model} ->
+        %{enabled?: true, ready?: true, backend: :cpp}
+
+      {:error, reason} ->
+        %{enabled?: true, ready?: false, backend: :cpp, reason: reason}
     end
   end
 
@@ -87,7 +104,11 @@ defmodule Llm do
   """
   @spec restart_server() :: :ok | {:error, term()}
   def restart_server do
-    if enabled?(), do: LlamaServer.restart(), else: {:error, :llm_disabled}
+    cond do
+      not enabled?() -> {:error, :llm_disabled}
+      backend() == :cpp -> {:error, :no_server_to_restart}
+      true -> LlamaServer.restart()
+    end
   end
 
   @spec ready?() :: boolean()
@@ -118,6 +139,24 @@ defmodule Llm do
     case Application.get_env(:llm, :backend, :http) do
       :cpp -> if vision_profile?(), do: :http, else: :cpp
       _other -> :http
+    end
+  end
+
+  @doc """
+  Makes sure the configured backend can serve a request.
+
+  `:http` starts llama-server if it is not already up. `:cpp` has nothing to
+  start -- the model is loaded by `Llm.CppModel` at boot -- so this only
+  reports whether the handle is there.
+  """
+  @spec ensure_backend_ready() :: :ok | {:error, term()}
+  def ensure_backend_ready do
+    case backend() do
+      :cpp ->
+        with {:ok, _model} <- Llm.CppModel.handle(), do: :ok
+
+      :http ->
+        LlamaServer.ensure_running()
     end
   end
 

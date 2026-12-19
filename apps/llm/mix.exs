@@ -32,7 +32,7 @@ defmodule Llm.MixProject do
       {:req, "~> 0.5"},
       # In-process GGUF backend (Llm.CppClient). Only loaded when the :llm
       # :backend is :cpp; the HTTP backend needs nothing from it.
-      {:llama_cpp_ex, "~> 0.8", optional: true}
+      {:llama_cpp_ex, "~> 0.8.40", optional: true}
     ]
   end
 end

@@ -213,3 +213,85 @@ defmodule Llm.CppClientTest do
     end
   end
 end
+
+defmodule Llm.BackendDispatchTest do
+  @moduledoc """
+  Setting `backend: :cpp` has to actually change which client the tool loop
+  uses. It previously did not: `Llm.client/0` existed but nothing called it,
+  so `:cpp` started the in-process model holder while every request still
+  went over HTTP to a llama-server that was no longer running.
+  """
+
+  # Not async: changes :llm application env.
+  use ExUnit.Case, async: false
+
+  setup do
+    saved = Map.new([:backend, :profile, :profiles], &{&1, Application.fetch_env(:llm, &1)})
+
+    on_exit(fn ->
+      Enum.each(saved, fn
+        {key, {:ok, value}} -> Application.put_env(:llm, key, value)
+        {key, :error} -> Application.delete_env(:llm, key)
+      end)
+    end)
+
+    Application.delete_env(:llm, :profile)
+    :ok
+  end
+
+  test "defaults to the HTTP backend" do
+    Application.delete_env(:llm, :backend)
+
+    assert Llm.backend() == :http
+    assert Llm.client() == Llm.Client
+  end
+
+  test "the :cpp backend selects the in-process client" do
+    Application.put_env(:llm, :backend, :cpp)
+
+    assert Llm.backend() == :cpp
+    assert Llm.client() == Llm.CppClient
+  end
+
+  test "an unknown backend value falls back to HTTP rather than failing" do
+    Application.put_env(:llm, :backend, :nonsense)
+
+    assert Llm.backend() == :http
+    assert Llm.client() == Llm.Client
+  end
+
+  test "a profile with a projector stays on HTTP even when :cpp is configured" do
+    # LlamaCppEx cannot accept images at all, so honouring :cpp here would
+    # silently drop screenshot investigation.
+    Application.put_env(:llm, :backend, :cpp)
+
+    Application.put_env(:llm, :profiles, %{
+      "with-projector" => %{name: "m", path: "m.gguf", mmproj: "m-mmproj.gguf"},
+      "text-only" => %{name: "m", path: "m.gguf"}
+    })
+
+    Application.put_env(:llm, :profile, "with-projector")
+    assert Llm.backend() == :http
+    assert Llm.client() == Llm.Client
+
+    # A profile without a projector still honours the configured backend.
+    Application.put_env(:llm, :profile, "text-only")
+    assert Llm.backend() == :cpp
+    assert Llm.client() == Llm.CppClient
+  end
+
+  test "readiness under :cpp reports the model holder rather than a server" do
+    Application.put_env(:llm, :backend, :cpp)
+
+    # Llm.CppModel is not started under the test tree.
+    assert {:error, :not_started} = Llm.ensure_backend_ready()
+    refute Llm.ready?()
+    assert %{backend: :cpp, ready?: false} = Llm.status()
+  end
+
+  test "there is no external server to restart under :cpp" do
+    Application.put_env(:llm, :backend, :cpp)
+
+    assert {:error, :no_server_to_restart} = Llm.restart_server()
+  end
+end

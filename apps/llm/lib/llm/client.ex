@@ -1,6 +1,8 @@
 defmodule Llm.Client do
   @moduledoc false
 
+  @behaviour Llm.ClientBehaviour
+
   @default_model_name "Qwen/Qwen3-4B-Instruct-2507"
   @default_chat_max_tokens 16_384
 
