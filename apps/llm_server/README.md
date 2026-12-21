@@ -114,12 +114,29 @@ export LD_LIBRARY_PATH="/usr/lib/x86_64-linux-gnu/nvshmem/12:$LD_LIBRARY_PATH"
 ldd deps/exla/cache/xla_extension/lib/libxla_extension.so | grep "not found"
 ```
 
-The last line printing nothing means the NIF will load. Put the export in your
-shell profile to keep it. Prepending that directory also stops EXLA being
-handed a mixed pair — `libnvshmem_host` from the CUDA 12 build and a bootstrap
-plugin from the CUDA 13 one — since everything then resolves from the same set.
-Nothing else lives in that directory, so a llama.cpp build using the same
-system CUDA is unaffected.
+The last line printing nothing means the NIF will load.
+
+`LD_LIBRARY_PATH` is read by the loader when a process starts, so it cannot be
+set from Elixir config and it does not survive a new terminal. To fix it once,
+tell the linker about the directory instead:
+
+```sh
+echo /usr/lib/x86_64-linux-gnu/nvshmem/12 | sudo tee /etc/ld.so.conf.d/nvshmem-cuda-12.conf
+sudo ldconfig
+```
+
+That covers every shell and every process, `mix precommit` included. It is safe
+alongside a co-installed CUDA 13 package, whose transports carry soname 7 while
+these carry soname 3, so both stay resolvable. Nothing but nvshmem lives in that
+directory, so a llama.cpp build on the same system CUDA is unaffected.
+
+Prepending that directory also stops EXLA being handed a mixed pair —
+`libnvshmem_host` from the CUDA 12 build and a bootstrap plugin from the CUDA
+13 one — since everything then resolves from the same set.
+
+Until it loads, `LlmServer.Serving` records `{:exla_unavailable, reason}` and
+the editor boots without it, so you will see the failure in the log and in the
+settings menu rather than losing the application.
 
 If the directory does not exist at all, install the runtime that matches the
 archive's CUDA generation (`libnvshmem3-cuda-12` on Debian and Ubuntu
