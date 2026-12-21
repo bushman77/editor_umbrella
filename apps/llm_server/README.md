@@ -192,10 +192,17 @@ Streaming follows the same path, writing each chunk as
   too: tool rounds still apply (the loop is editor-side), temperature does not
   (see limitation 5). To change the model, edit `:llm_server`'s `:model` and
   restart.
+* **A busy port is logged, not fatal.** Bandit raises on `:eaddrinuse`, which
+  would take the whole umbrella down at boot, and the likeliest cause is a
+  `llama-server` started by hand on 8000. `LlmServer.Application` checks the
+  port first and, when it is taken, logs what to do and starts everything but
+  the listener. Stop the standalone server and restart.
 * **Status without a dependency.** `Llm.AxonServer` in `apps/llm` reads this
   app's `/health` over HTTP rather than calling it directly, so installs on
   llama.cpp never pull in Nx or XLA. It returns a status map shaped like
-  `Llm.LlamaServer.status/0`, so the settings menu renders it unchanged.
+  `Llm.LlamaServer.status/0`, so the settings menu renders it unchanged. It
+  requires the `/health` body to name a model, so a llama-server holding the
+  port is reported as a foreign server rather than as a ready Axon serving.
 
 ## Known limitations
 

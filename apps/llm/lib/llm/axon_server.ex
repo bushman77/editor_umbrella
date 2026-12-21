@@ -14,6 +14,10 @@ defmodule Llm.AxonServer do
 
   @health_timeout_ms 2_000
 
+  # Shown in the settings menu through `inspect/1`, so it is a sentence.
+  @foreign_server "another server is listening on this port (llama-server?); " <>
+                    "stop it and restart the editor"
+
   @type health :: {:ok, String.t() | nil} | {:loading, String.t() | nil} | {:error, term()}
 
   @doc """
@@ -22,6 +26,11 @@ defmodule Llm.AxonServer do
     * `{:ok, model}` - the model is loaded and the server answers.
     * `{:loading, model}` - the server is up, the weights are not in yet.
     * `{:error, reason}` - nothing is listening, or it reported a failure.
+
+  A 200 without a `"model"` string means something else holds the port --
+  llama-server's own `/health` answers `{"status":"ok"}` and nothing more.
+  Reporting that as ready would tell the editor it is talking to the Axon
+  serving when it is really talking to llama.cpp.
   """
   @spec health() :: health()
   def health do
@@ -30,8 +39,11 @@ defmodule Llm.AxonServer do
            receive_timeout: @health_timeout_ms,
            connect_options: [timeout: @health_timeout_ms]
          ) do
-      {:ok, %Req.Response{status: 200, body: body}} ->
-        {:ok, model(body)}
+      {:ok, %Req.Response{status: 200, body: %{"model" => model}}} when is_binary(model) ->
+        {:ok, model}
+
+      {:ok, %Req.Response{status: 200}} ->
+        {:error, @foreign_server}
 
       {:ok, %Req.Response{status: 503, body: %{"error" => error}}} when not is_nil(error) ->
         {:error, error}
@@ -135,6 +147,10 @@ defmodule Llm.AxonServer do
 
   defp model(%{"model" => model}) when is_binary(model), do: model
   defp model(_body), do: nil
+
+  @doc false
+  @spec foreign_server_message() :: String.t()
+  def foreign_server_message, do: @foreign_server
 
   defp default_model_name do
     Application.get_env(:llm_server, :model, Application.get_env(:llm, :model_name))

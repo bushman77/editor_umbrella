@@ -25,11 +25,42 @@ defmodule LlmServer.Application do
     if enabled?() do
       [
         {DynamicSupervisor, name: LlmServer.ServingSupervisor, strategy: :one_for_one},
-        {LlmServer.Serving, []},
-        {Bandit, bandit_options()}
-      ]
+        {LlmServer.Serving, []}
+      ] ++ bandit_child_specs()
     else
       []
+    end
+  end
+
+  # Bandit raises on :eaddrinuse, which would take the whole umbrella down at
+  # boot -- and the likeliest cause is a llama-server the user started by hand
+  # on the same port. Record it and keep going, as `Llm.LlamaServer` does for
+  # a missing executable: the editor still starts, and `Llm.AxonServer`
+  # reports that something else holds the port.
+  defp bandit_child_specs do
+    port = LlmServer.Config.port()
+
+    if port_in_use?(port) do
+      Logger.error(
+        "LlmServer did not start: #{LlmServer.Config.host()}:#{port} is already in use. " <>
+          "If that is a llama-server you started yourself, stop it and restart the editor, " <>
+          "or set a different :port in config :llm_server (and :llm, so the editor follows)."
+      )
+
+      []
+    else
+      [{Bandit, bandit_options()}]
+    end
+  end
+
+  defp port_in_use?(port) do
+    case :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false], 1_000) do
+      {:ok, socket} ->
+        :gen_tcp.close(socket)
+        true
+
+      {:error, _reason} ->
+        false
     end
   end
 
