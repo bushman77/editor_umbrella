@@ -37,21 +37,52 @@ is cheaper and cacheable per chunk alongside the `sha256` already on
 `FileChunk`, but it never sees the pair together and is correspondingly
 weaker. Worth revisiting if cross-encoder latency bites.)
 
+## Do the cheap structured signal first
+
+The editor was originally designed to find functions by their `@spec`,
+and that intent has been half-lost. `Llm.SourceChunks` still captures it
+-- each chunk spans "its docs and spec through its last clause", so the
+signature is in `chunk.content` -- but nothing uses it structurally.
+`TermRetrieval.score/2` matches question terms against the whole chunk
+body, so a `@spec` is just more words. `FileChunk.symbols` holds
+`analysis.public_functions`: names, no types.
+
+This repo is unusual in that `llm_test.exs` **enforces** a `@spec` on
+every public function. That is a complete, maintained, structured type
+index already being paid for and not being spent.
+
+A spec-aware scorer needs no model, no training pairs, no eval set and
+no GPU: parse the specs, index by argument and return type, and match
+against the types implied by the question or by the code around the
+cursor. Days of work, not weekends.
+
+Its limit is real, though. Types answer *"what takes a `Plug.Conn.t()`
+and returns `{:ok, map()}`"* exactly and *"how do I broadcast when a
+player joins"* not at all. The two signals are complementary, not
+alternatives -- which is why the eval below should bucket its questions
+by kind.
+
 ## Step 0: build the eval first
 
 Do not write model code before this exists. It is an evening's work and
 it may make the rest unnecessary.
 
 1. Hold out 200 `(question, correct_chunk)` pairs (see below).
-2. Measure `TermRetrieval`'s recall@8 on them: how often is the correct
-   chunk in the top 8?
-3. Write the number down.
+2. Bucket them: **type-shaped** questions (naming types, signatures or
+   return shapes) and **intent-shaped** ones (describing behaviour in
+   prose). A spec index wins the first bucket; only a trained model
+   touches the second.
+3. Measure `TermRetrieval`'s recall@8 per bucket: how often is the
+   correct chunk in the top 8?
+4. Write both numbers down.
 
 If the baseline is already ~0.9 there is little to win here, and the
 time is better spent on why the current file's buffer does not always
-reach the pack. If it is ~0.4 there is a real problem and a model is
-justified. Either way, every later claim gets measured against this
-number instead of against a feeling.
+reach the pack. If it is ~0.4 there is a real problem. The split decides
+*which* problem: a weak type bucket is a spec index, days of
+deterministic work; a weak intent bucket is the model below. Either way,
+every later claim gets measured against these numbers instead of against
+a feeling.
 
 ## Where the training pairs come from
 
