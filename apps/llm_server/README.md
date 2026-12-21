@@ -90,36 +90,48 @@ nvshmem_transport_ibrc.so.3
 libcublas.so.12, libcufft.so.11, libcusparse.so.12, libnvJitLink.so.12
 ```
 
-So an older toolkit (CUDA 12.0, say) fails even though `nvcc` reports 12 and
-the `cuda12` archive was the right pick. The message names whichever library
-the loader missed first; see the whole list with:
+`nvcc` reporting CUDA 12 and the `cuda12` archive being the right pick is
+therefore not enough on its own. The message names whichever library the loader
+missed first, so start by listing all of them:
 
 ```sh
 ldd deps/exla/cache/xla_extension/lib/libxla_extension.so | grep "not found"
 ```
 
-Two ways out, neither of which touches a system CUDA that llama.cpp is using:
+In practice the missing one is usually an NVSHMEM transport, and the file is
+already on disk — just not where the loader looks. NVIDIA's `libnvshmem3-cuda-12`
+package keeps its libraries in a versioned subdirectory that is **not** on the
+default search path, while a co-installed `libnvshmem3-cuda-13` package puts
+its own in `/usr/lib/x86_64-linux-gnu/` with a *different* transport soname
+(`...so.7` rather than `...so.3`). The loader then finds the CUDA 13 transport,
+which does not match, and misses the CUDA 12 one, which does.
 
-1. **Add the libraries alongside, from NVIDIA's pip wheels.** This is what
-   PyTorch ships and it stays in its own directory:
+Check, and fix, with:
 
-   ```sh
-   python3 -m venv ~/.local/share/nvidia-libs
-   ~/.local/share/nvidia-libs/bin/pip install      nvidia-cuda-nvrtc-cu12 nvidia-cublas-cu12 nvidia-cudnn-cu12      nvidia-nccl-cu12 nvidia-nvshmem-cu12 nvidia-cufft-cu12      nvidia-cusparse-cu12 nvidia-nvjitlink-cu12
-   export LD_LIBRARY_PATH="$(find ~/.local/share/nvidia-libs/lib -type d -name lib -path '*nvidia*' | paste -sd:):$LD_LIBRARY_PATH"
-   ```
+```sh
+ls /usr/lib/x86_64-linux-gnu/nvshmem/12/ | grep ibrc
+export LD_LIBRARY_PATH="/usr/lib/x86_64-linux-gnu/nvshmem/12:$LD_LIBRARY_PATH"
+ldd deps/exla/cache/xla_extension/lib/libxla_extension.so | grep "not found"
+```
 
-   CUDA 12 has minor-version compatibility, so a 12.0-era driver generally
-   runs 12.9-built libraries; the driver itself does not need upgrading.
-   Re-run `ldd` to confirm nothing is still missing.
+The last line printing nothing means the NIF will load. Put the export in your
+shell profile to keep it. Prepending that directory also stops EXLA being
+handed a mixed pair — `libnvshmem_host` from the CUDA 12 build and a bootstrap
+plugin from the CUDA 13 one — since everything then resolves from the same set.
+Nothing else lives in that directory, so a llama.cpp build using the same
+system CUDA is unaffected.
 
-2. **Run on CPU** to get the pipeline working first:
+If the directory does not exist at all, install the runtime that matches the
+archive's CUDA generation (`libnvshmem3-cuda-12` on Debian and Ubuntu
+derivatives) rather than symlinking a newer transport under an older soname.
 
-   ```sh
-   XLA_TARGET=cpu mix deps.compile xla exla --force
-   ```
+Failing all that, run on CPU to get the pipeline working first:
 
-   Correct, and slow enough that it is only useful for checking the plumbing.
+```sh
+XLA_TARGET=cpu mix deps.compile xla exla --force
+```
+
+Correct, and slow enough that it is only useful for checking the plumbing.
 
 Until EXLA loads, the editor still boots and the tests still pass: `exla` is a
 `runtime: false` dependency that `LlmServer.Serving` starts itself, so a
