@@ -3,6 +3,8 @@ defmodule LlmServer.ServingTest do
   # handling and the status a missing process reports.
   use ExUnit.Case, async: true
 
+  doctest LlmServer.Serving
+
   alias LlmServer.Serving
 
   # Holding text back re-chunks the stream, so what matters is the text the
@@ -42,6 +44,14 @@ defmodule LlmServer.ServingTest do
       stream = Stream.cycle(["tick ", "--- Final "])
 
       assert stream |> Serving.stop_at(["--- Final"]) |> Enum.join() == "tick "
+    end
+  end
+
+  describe "xla_flags/2" do
+    # The three ordinary cases are the doctested examples above.
+    test "treats an empty environment variable as unset" do
+      assert Serving.xla_flags("", "/tmp/cache") ==
+               "--xla_gpu_per_fusion_autotune_cache_dir=/tmp/cache"
     end
   end
 

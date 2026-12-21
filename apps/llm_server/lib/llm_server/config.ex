@@ -17,6 +17,7 @@ defmodule LlmServer.Config do
   @default_host "127.0.0.1"
   @default_port 8_000
   @default_batch_timeout_ms 100
+  @default_cache_dir "~/.cache/editor_umbrella/xla"
 
   @doc """
   Where the weights come from: `{:hf, repo_id}` or `{:local, path}`.
@@ -83,6 +84,23 @@ defmodule LlmServer.Config do
 
   @spec batch_timeout_ms() :: non_neg_integer()
   def batch_timeout_ms, do: get(:batch_timeout_ms, @default_batch_timeout_ms)
+
+  @doc """
+  Whether to let XLA keep its autotuning results between boots.
+
+  Set `false` if a cached result ever looks like it is causing trouble;
+  deleting `compilation_cache_dir/0` has the same effect once.
+  """
+  @spec cache_compilation?() :: boolean()
+  def cache_compilation?, do: get(:cache_compilation, true) == true
+
+  @doc "Where XLA's autotuning results are kept between boots."
+  @spec compilation_cache_dir() :: String.t()
+  def compilation_cache_dir do
+    :llm_server
+    |> Application.get_env(:compilation_cache_dir, @default_cache_dir)
+    |> Path.expand()
+  end
 
   @doc """
   The module the router asks for inference.

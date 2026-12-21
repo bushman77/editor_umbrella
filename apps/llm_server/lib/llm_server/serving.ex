@@ -40,6 +40,7 @@ defmodule LlmServer.Serving do
   alias LlmServer.Config
 
   @serving_name LlmServer.Generation
+  @autotune_cache_flag "--xla_gpu_per_fusion_autotune_cache_dir"
   @call_timeout 5_000
 
   @type state :: %{
@@ -218,9 +219,65 @@ defmodule LlmServer.Serving do
   # missing the application refuses to start, and that has to be a recorded
   # status, not a crash that takes the editor with it.
   defp start_exla do
+    put_xla_flags()
+
     case Application.ensure_all_started(:exla) do
       {:ok, _started} -> :ok
       {:error, reason} -> {:error, {:exla_unavailable, reason}}
+    end
+  end
+
+  # XLA autotunes its GEMM fusions on every compile, which is a large part of
+  # the wait before the serving is ready. It can keep those results between
+  # boots, but only through the XLA_FLAGS environment variable -- there is no
+  # Elixir config for it, and the loader-style trick of exporting it in a shell
+  # is exactly what gets forgotten. Because EXLA is a `runtime: false`
+  # dependency started here rather than at boot, the variable can be set from
+  # inside the application, before anything has read it.
+  defp put_xla_flags do
+    if Config.cache_compilation?() do
+      dir = Config.compilation_cache_dir()
+
+      case File.mkdir_p(dir) do
+        :ok ->
+          System.put_env("XLA_FLAGS", xla_flags(System.get_env("XLA_FLAGS"), dir))
+
+        {:error, reason} ->
+          Logger.warning(
+            "LlmServer.Serving could not create #{dir} (#{inspect(reason)}); " <>
+              "XLA will autotune from scratch on every boot."
+          )
+      end
+    end
+  end
+
+  @doc """
+  `existing` XLA_FLAGS with the autotune cache directory added.
+
+  Left alone when the caller already set that flag, so an explicit
+  `XLA_FLAGS` in the environment always wins.
+
+  ## Examples
+
+      iex> LlmServer.Serving.xla_flags(nil, "/tmp/cache")
+      "--xla_gpu_per_fusion_autotune_cache_dir=/tmp/cache"
+
+      iex> LlmServer.Serving.xla_flags("--xla_gpu_autotune_level=2", "/tmp/cache")
+      "--xla_gpu_autotune_level=2 --xla_gpu_per_fusion_autotune_cache_dir=/tmp/cache"
+
+      iex> LlmServer.Serving.xla_flags("--xla_gpu_per_fusion_autotune_cache_dir=/mine", "/tmp/c")
+      "--xla_gpu_per_fusion_autotune_cache_dir=/mine"
+  """
+  @spec xla_flags(String.t() | nil, String.t()) :: String.t()
+  def xla_flags(existing, cache_dir) when is_binary(cache_dir) do
+    existing = existing || ""
+
+    if String.contains?(existing, @autotune_cache_flag) do
+      existing
+    else
+      [existing, "#{@autotune_cache_flag}=#{cache_dir}"]
+      |> Enum.reject(&(&1 == ""))
+      |> Enum.join(" ")
     end
   end
 

@@ -252,6 +252,37 @@ so the window is compiled into the executable:
 Changing it means recompiling the executable on next boot (a few minutes).
 A prompt over the limit is **refused**, not truncated — see below.
 
+### Why the first boot is slow, and what is cached
+
+Three separate costs, only one of which repeats:
+
+| Cost | Repeats? |
+| --- | --- |
+| Downloading the checkpoint | No — cached under `~/.cache/bumblebee` |
+| Building `libexla.so` | No — cached under `~/.cache/xla/exla` |
+| Compiling and autotuning the generation computation | Yes, on every boot by default |
+
+The third is most of the wait. XLA autotunes each GEMM fusion by trying
+configurations and timing them, which is what produces the `ptxas` register-spill
+notes and the ladder of allocation attempts in the log.
+
+Those results can persist. `LlmServer.Serving` points XLA at
+`~/.cache/editor_umbrella/xla` by setting
+`--xla_gpu_per_fusion_autotune_cache_dir` before starting EXLA, so later boots
+reuse them. Only autotuning is cached, not code generation, so a later boot is
+quicker rather than instant, and changing the model, sequence length or EXLA
+version invalidates the entries.
+
+```elixir
+config :llm_server,
+  cache_compilation: false,                              # autotune from scratch
+  compilation_cache_dir: "~/.cache/editor_umbrella/xla"
+```
+
+An `XLA_FLAGS` already in the environment always wins, and that build also
+accepts `--xla_gpu_autotune_level=0` (skip autotuning: fastest compile, slowest
+kernels) and `--xla_gpu_kernel_cache_file=...` if you want to go further.
+
 ## API
 
 | Endpoint | Purpose |
