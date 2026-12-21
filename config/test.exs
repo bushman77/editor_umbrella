@@ -34,6 +34,13 @@ config :llm,
       "editor_umbrella_llm_conversations_test_#{System.unique_integer([:positive])}.dets"
     )
 
+# apps/llm_server answers from a scripted fake in tests: a real serving would
+# download a multi-gigabyte checkpoint and compile an XLA executable. The app
+# itself stays switched off, so no test binds port 8000.
+config :llm_server,
+  enabled: false,
+  serving: LlmServer.FakeServing
+
 # Print only warnings and errors during test
 config :logger, level: :warning
 

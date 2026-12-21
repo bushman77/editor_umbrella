@@ -3,7 +3,6 @@ defmodule Llm do
   Public API for interacting with local LLM runtimes.
   """
 
-  alias Llm.Client
   alias Llm.LlamaServer
 
   @type context :: Llm.Rag.context()
@@ -77,6 +76,9 @@ defmodule Llm do
       not enabled?() ->
         %{enabled?: false, ready?: false, reason: :llm_disabled}
 
+      backend() == :axon ->
+        Llm.AxonServer.status()
+
       backend() == :cpp ->
         cpp_status()
 
@@ -106,7 +108,7 @@ defmodule Llm do
   def restart_server do
     cond do
       not enabled?() -> {:error, :llm_disabled}
-      backend() == :cpp -> {:error, :no_server_to_restart}
+      backend() in [:axon, :cpp] -> {:error, :no_server_to_restart}
       true -> LlamaServer.restart()
     end
   end
@@ -115,6 +117,7 @@ defmodule Llm do
   def ready? do
     cond do
       not enabled?() -> false
+      backend() == :axon -> Llm.AxonServer.ready?()
       backend() == :cpp -> match?({:ok, _model}, Llm.CppModel.handle())
       true -> LlamaServer.ready?()
     end
@@ -133,10 +136,17 @@ defmodule Llm do
     * `:cpp` loads the model in-process through LlamaCppEx NIFs. No vision:
       a profile with an `mmproj` is refused rather than silently losing image
       input.
+    * `:axon` is the sibling `llm_server` app serving the same HTTP API from
+      Bumblebee on EXLA. The wire protocol is identical, so `Llm.Client` is
+      still the client; only who answers on the port changes. Text only --
+      an image turn comes back as a 400 naming the limitation, rather than
+      being answered as if the model had seen it. Selected with
+      `LLM_BACKEND=axon`.
   """
-  @spec backend() :: :http | :cpp
+  @spec backend() :: :http | :cpp | :axon
   def backend do
     case Application.get_env(:llm, :backend, :http) do
+      :axon -> :axon
       :cpp -> if vision_profile?(), do: :http, else: :cpp
       _other -> :http
     end
@@ -152,6 +162,9 @@ defmodule Llm do
   @spec ensure_backend_ready() :: :ok | {:error, term()}
   def ensure_backend_ready do
     case backend() do
+      :axon ->
+        Llm.AxonServer.ensure_ready()
+
       :cpp ->
         with {:ok, _model} <- Llm.CppModel.handle(), do: :ok
 
@@ -160,12 +173,17 @@ defmodule Llm do
     end
   end
 
-  @doc "The client module for the configured backend."
+  @doc """
+  The client module for the configured backend.
+
+  `:axon` keeps `Llm.Client`: `llm_server` speaks the same OpenAI protocol on
+  the same address, so nothing above this line changes.
+  """
   @spec client() :: module()
   def client do
     case backend() do
       :cpp -> Llm.CppClient
-      :http -> Llm.Client
+      _http_or_axon -> Llm.Client
     end
   end
 

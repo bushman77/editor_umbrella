@@ -24,10 +24,12 @@ defmodule Llm.Application do
   end
 
   # The :http backend supervises an external llama-server; the :cpp backend
-  # holds an in-process model handle instead. Only one of them runs.
+  # holds an in-process model handle instead; the :axon backend is served by
+  # the sibling `llm_server` app, which owns its own tree. Only one runs.
   defp llama_server_child_specs do
     cond do
       not Application.get_env(:llm, :enabled, true) -> []
+      Llm.backend() == :axon -> []
       Llm.backend() == :cpp -> [{Llm.CppModel, []}]
       true -> [{Llm.LlamaServer, []}]
     end

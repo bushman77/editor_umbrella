@@ -9,6 +9,9 @@
 # move said applications out of the umbrella.
 import Config
 import_config "llama.exs"
+# After llama.exs: when LLM_BACKEND=axon this overrides the `:llm` backend
+# and context budget to match the Axon serving.
+import_config "llm_server.exs"
 
 # Configure Mix tasks and generators
 config :editor,

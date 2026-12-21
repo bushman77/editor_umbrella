@@ -16,6 +16,7 @@ The app is intentionally local-first. It is designed for code review, explanatio
 | --- | --- |
 | `Llm` | Public API for chat, tool chat, context building, and status checks. |
 | `Llm.LlamaServer` | Starts and monitors a local `llama-server` process on `127.0.0.1:8000`. |
+| `Llm.AxonServer` | Health and status of the sibling `llm_server` app, when the backend is `:axon`. |
 | `Llm.Client` | Sends OpenAI-compatible chat requests to `llama-server`. |
 | `Llm.ToolLoop` | Bounded tool-call loop: send messages + tools, run requested tools, repeat until a final answer. |
 | `Llm.ToolRouter` | Tool definitions and execution, clamped to the trusted workspace root. |
@@ -182,6 +183,54 @@ a `sampling:` list, and `extra_args` appended verbatim to the `llama-server` com
 `Llm.LlamaServer` reads its llama.cpp path, bind address, chat-template flags,
 sampling defaults, and startup timing from `config :llm`. Paths that can contain
 `~` are expanded before use.
+
+### Inference backends
+
+Three backends can answer the editor's requests. `Llm.backend/0` picks one and
+`Llm.Application` supervises only what that backend needs.
+
+| Backend | Who answers | Selected with |
+| --- | --- | --- |
+| `:http` (default) | an external `llama-server` process this app starts and monitors | nothing; the default |
+| `:cpp` | the model loaded in-process through LlamaCppEx NIFs (`Llm.CppModel`) | `config :llm, backend: :cpp` |
+| `:axon` | the sibling `apps/llm_server` app: Bumblebee (Axon) on EXLA | `LLM_BACKEND=axon` |
+
+```bash
+LLM_BACKEND=llamacpp mix phx.server   # default -- llama-server, nothing changes
+LLM_BACKEND=axon     mix phx.server   # apps/llm_server serves 127.0.0.1:8000
+```
+
+`:axon` needs its dependency stack fetched first, because it drags in a
+~200 MB XLA archive nothing else uses:
+
+```bash
+LLM_BACKEND=axon mix deps.get
+```
+
+Under `:axon`:
+
+- `Llm.Application` starts neither `Llm.LlamaServer` nor `Llm.CppModel`;
+- `apps/llm_server` binds `127.0.0.1:8000` and speaks the same
+  OpenAI-compatible protocol, so `Llm.client/0` is still `Llm.Client` and the
+  whole request path above is unchanged;
+- `Llm.status/0` and `Llm.ready?/0` read that app's `/health` over HTTP
+  through `Llm.AxonServer`. That keeps `apps/llm` free of any Nx dependency,
+  and the status map keeps the shape `EditorWeb.SettingsMenu` already renders;
+- `config/llm_server.exs` sets `:llm`'s `context_size` and `max_tokens` to the
+  values the serving compiled, so `Llm.Budget` sizes prompts to what the
+  server will actually accept.
+
+What the `:axon` backend cannot do that llama.cpp can: reuse a prompt cache
+between requests, grow its context window at runtime, honour per-request
+sampling, serve images, or load a GGUF (including Ternary Bonsai). The
+**Settings → Profile** menu keeps working but has no effect on which model is
+served: profiles describe GGUF files and llama.cpp flags, and the Axon backend
+reads its model from `config :llm_server, :model` instead. Saving a profile
+asks for a restart that has nothing to restart
+(`Llm.restart_server/0` returns `{:error, :no_server_to_restart}`); the
+temperature setting is likewise ignored, while max tool rounds still applies
+because the loop is editor-side. See `apps/llm_server/README.md` for the full
+list, the VRAM figures and the EXLA install notes.
 
 The default config assumes a local `llama.cpp` checkout at `~/llama.cpp` with the
 server executable at `~/llama.cpp/build/bin/llama-server`.
