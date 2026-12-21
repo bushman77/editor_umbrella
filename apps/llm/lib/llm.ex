@@ -140,8 +140,9 @@ defmodule Llm do
       Bumblebee on EXLA. The wire protocol is identical, so `Llm.Client` is
       still the client; only who answers on the port changes. Text only --
       an image turn comes back as a 400 naming the limitation, rather than
-      being answered as if the model had seen it. Selected with
-      `LLM_BACKEND=axon`.
+      being answered as if the model had seen it. The default on this branch,
+      set in `config/llm_server.exs`; `LLM_BACKEND=llamacpp` goes back to
+      llama-server.
   """
   @spec backend() :: :http | :cpp | :axon
   def backend do

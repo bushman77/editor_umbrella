@@ -191,21 +191,19 @@ Three backends can answer the editor's requests. `Llm.backend/0` picks one and
 
 | Backend | Who answers | Selected with |
 | --- | --- | --- |
-| `:http` (default) | an external `llama-server` process this app starts and monitors | nothing; the default |
+| `:axon` (default on this branch) | the sibling `apps/llm_server` app: Bumblebee (Axon) on EXLA | `config/llm_server.exs`; nothing to set |
+| `:http` | an external `llama-server` process this app starts and monitors | `LLM_BACKEND=llamacpp` |
 | `:cpp` | the model loaded in-process through LlamaCppEx NIFs (`Llm.CppModel`) | `config :llm, backend: :cpp` |
-| `:axon` | the sibling `apps/llm_server` app: Bumblebee (Axon) on EXLA | `LLM_BACKEND=axon` |
 
 ```bash
-LLM_BACKEND=llamacpp mix phx.server   # default -- llama-server, nothing changes
-LLM_BACKEND=axon     mix phx.server   # apps/llm_server serves 127.0.0.1:8000
+mix phx.server                        # Axon -- the default on this branch
+LLM_BACKEND=llamacpp mix phx.server   # back to llama-server, to compare
 ```
 
-`:axon` needs its dependency stack fetched first, because it drags in a
-~200 MB XLA archive nothing else uses:
-
-```bash
-LLM_BACKEND=axon mix deps.get
-```
+The default lives in `config/llm_server.exs`, not in the environment;
+`LLM_BACKEND` only overrides it, as `LLM_PROFILE` overrides the default
+profile. Flip `default_backend` there if main should keep llama.cpp as its
+default.
 
 Under `:axon`:
 

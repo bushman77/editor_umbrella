@@ -29,33 +29,15 @@ defmodule LlmServer.MixProject do
   defp deps do
     [
       {:bandit, "~> 1.12"},
+      # Bumblebee 0.7 is the first release with a Qwen3 module; 0.8 moved the
+      # stack to Nx 1.0. Nx was not in mix.lock before this app, so nothing
+      # here had to be matched to an existing entry.
+      {:bumblebee, "~> 0.8"},
+      {:exla, "~> 1.0"},
       {:jason, "~> 1.4"},
-      {:plug, "~> 1.18"}
-    ] ++ axon_backend_deps()
-  end
-
-  # Bumblebee pulls in Nx, EXLA and a ~200 MB XLA archive, and EXLA compiles
-  # against it on first build. Nothing else in the umbrella needs any of that,
-  # so -- exactly like `:llm`'s `llama_cpp_ex` -- the stack is opt-in:
-  #
-  #     LLM_BACKEND=axon mix deps.get
-  #
-  # `optional: true` would not do this: Mix still refuses to compile an app
-  # whose own declared dependency is unfetched, which would block boot for
-  # everyone on llama.cpp.
-  defp axon_backend_deps do
-    if System.get_env("LLM_BACKEND") == "axon" do
-      [
-        # Bumblebee 0.7 is the first release with a Qwen3 module; 0.8 moved the
-        # stack to Nx 1.0. Nx is not in mix.lock, so nothing here has to be
-        # matched to an existing entry.
-        {:bumblebee, "~> 0.8"},
-        {:exla, "~> 1.0"},
-        {:nx, "~> 1.0"},
-        {:tokenizers, "~> 0.4"}
-      ]
-    else
-      []
-    end
+      {:nx, "~> 1.0"},
+      {:plug, "~> 1.18"},
+      {:tokenizers, "~> 0.4"}
+    ]
   end
 end

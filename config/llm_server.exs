@@ -8,21 +8,24 @@ import Config
 # API on the same 127.0.0.1:8000, served by Bumblebee (Axon) on EXLA instead.
 # The editor's `Llm.Client` does not know the difference.
 #
-# Pick the backend with one environment variable:
+# On this branch the Axon backend is the default: `mix phx.server` serves from
+# `apps/llm_server`, with no environment variable to remember. `LLM_BACKEND`
+# only overrides it, the same way `LLM_PROFILE` overrides the default profile
+# in llama.exs:
 #
-#     LLM_BACKEND=llamacpp mix phx.server   # default -- nothing changes
-#     LLM_BACKEND=axon     mix phx.server   # this app serves instead
+#     mix phx.server                        # Axon -- the default here
+#     LLM_BACKEND=llamacpp mix phx.server   # back to llama-server, to compare
 #
-# The Nx/EXLA/Bumblebee stack is opt-in at fetch time too, because it drags in
-# a ~200 MB XLA archive nothing else needs:
-#
-#     LLM_BACKEND=axon mix deps.get
+# (Flip @default_backend below before merging to main if main should keep
+# llama.cpp as its default.)
 #
 # Imported after llama.exs so the `:llm` overrides at the bottom win.
 # -----------------------------------------------------------------------------
 
+default_backend = "axon"
+
 backend =
-  case System.get_env("LLM_BACKEND", "llamacpp") do
+  case System.get_env("LLM_BACKEND", default_backend) do
     "axon" ->
       :axon
 

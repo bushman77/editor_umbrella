@@ -6,52 +6,67 @@ EXLA** instead of llama.cpp. It is a drop-in replacement for the
 same `127.0.0.1:8000`, so `Llm.Client`, `Llm.ToolLoop` and `Llm.ModelOutput`
 are untouched and the editor cannot tell the difference.
 
-Only one of the two ever runs. The switch is one environment variable.
-
-## Enabling it
+Only one of the two ever runs. **On this branch the Axon backend is the
+default**, set in `config/llm_server.exs` — there is no flag to remember:
 
 ```bash
-# Fetch the Nx/EXLA/Bumblebee stack (once). It is opt-in because it pulls a
-# ~200 MB XLA archive that nothing else in the umbrella needs.
-LLM_BACKEND=axon mix deps.get
-
-# Run the editor against it.
-LLM_BACKEND=axon mix phx.server
+mix deps.get
+mix phx.server
 ```
 
-Without the variable (or with `LLM_BACKEND=llamacpp`) nothing changes: the
-`llm` app starts `llama-server` as before and this app starts no processes at
-all.
+To go back to llama-server for a side-by-side comparison, override it:
 
-> `mix precommit` runs `deps.unlock --unused`, which drops the Axon deps from
-> `mix.lock` when `LLM_BACKEND` is not set — the same thing already happens to
-> `llama_cpp_ex` with `LLM_CPP_BACKEND`. Run precommit with
-> `LLM_BACKEND=axon` if you want them to stay locked.
+```bash
+LLM_BACKEND=llamacpp mix phx.server
+```
+
+That leaves `config/llama.exs` untouched, so `backend: :cpp` still selects the
+in-process NIF backend for anyone using it. `LLM_BACKEND` works the same way
+`LLM_PROFILE` already does here: config holds the default, the variable only
+overrides it.
+
+Before merging to main, decide whether main should keep llama.cpp as its
+default and flip `default_backend` in `config/llm_server.exs` if so.
 
 ## Dependencies
 
+Ordinary deps of this app — no conditional block, so `mix deps.get` and
+`mix.lock` behave normally and `deps.unlock --unused` leaves them alone.
+
 | Package | Why |
 | --- | --- |
-| `bumblebee` | Model loading, the Qwen2/Qwen3 architecture, `Text.generation/3` |
+| `bumblebee` | Model loading, `Bumblebee.Text.Qwen3`, `Text.generation/4` |
 | `nx` | Tensors and `Nx.Serving` |
 | `exla` | The XLA compiler and the CUDA backend |
 | `tokenizers` | Exact token counts (used through Bumblebee) |
-| `bandit`, `plug`, `jason` | The HTTP surface; all three are already in the lockfile |
+| `bandit`, `plug`, `jason` | The HTTP surface; all three were already in the lockfile |
 
 ### EXLA / XLA install notes
 
 EXLA downloads a prebuilt XLA archive on first compile and caches it under
-`~/.cache/xla`. For the RTX 3060 you want the CUDA build:
+`~/.cache/xla`. **The target is detected, not configured**: the `xla` package
+runs `nvcc --version` and picks `cuda12` or `cuda13` on its own, falling back
+to `cpu` when there is no toolkit on `PATH`.
+
+So there is normally nothing to set. Check with:
 
 ```bash
-export XLA_TARGET=cuda12          # match your CUDA toolkit
-export ELIXIR_ERL_OPTIONS="+sssdio 128"
-LLM_BACKEND=axon mix deps.compile exla
+nvcc --version                    # "release 12.x" -> cuda12 is inferred
+mix run -e 'IO.inspect(EXLA.Client.get_supported_platforms())'
 ```
 
-Without `XLA_TARGET` you get the CPU build, which works but generates at a few
-tokens per second. `nvidia-smi` and `mix run -e 'IO.inspect(EXLA.Client.get_supported_platforms())'`
-are the quickest checks that the GPU was picked up.
+If `nvcc` is not on `PATH` (driver and runtime installed, toolkit not) the
+inference fails and you get the CPU build, which works but generates at a few
+tokens per second. Only then does `XLA_TARGET` need setting — it is read from
+the environment by the `xla` package itself and cannot be set in config:
+
+```bash
+export XLA_TARGET=cuda12
+mix deps.compile xla exla
+```
+
+Clear `~/.cache/xla` if you need to redo a download that picked the wrong
+target.
 
 ## Configuration
 
@@ -74,7 +89,7 @@ needed. (Qwen3's *tokenizer* is what maps to `:qwen2`, which Bumblebee also
 handles on its own.) Bumblebee 0.7 is the first release with that module,
 hence the `~> 0.8` requirement.
 
-When `LLM_BACKEND=axon`, the same config file also sets `:llm`'s
+While the Axon backend is selected, the same config file also sets `:llm`'s
 `context_size` and `max_tokens` to match the serving, so `Llm.Budget` sizes
 prompts against what the server actually compiled.
 

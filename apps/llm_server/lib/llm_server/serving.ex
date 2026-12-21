@@ -35,9 +35,6 @@ defmodule LlmServer.Serving do
 
   @behaviour LlmServer.ServingBehaviour
 
-  # Absent unless LLM_BACKEND=axon at deps.get time.
-  @compile {:no_warn_undefined, [Bumblebee, Bumblebee.Text, Nx, Nx.Serving, EXLA]}
-
   require Logger
 
   alias LlmServer.Config

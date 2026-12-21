@@ -371,7 +371,7 @@ defmodule LlmServer.Router do
   defp describe(:not_started), do: "The serving process is not running."
 
   defp describe(:bumblebee_not_available) do
-    "Bumblebee is not installed. Run LLM_BACKEND=axon mix deps.get and recompile."
+    "Bumblebee is not installed. Run mix deps.get and recompile."
   end
 
   defp describe({:model_not_found, path}), do: "Model not found at #{path}"

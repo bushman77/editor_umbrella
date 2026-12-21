@@ -17,8 +17,8 @@ defmodule LlmServer.Application do
   the weights are loaded), the loader itself, and Bandit.
 
   Empty unless the `:llm` backend is `:axon`, so the app can sit in the
-  umbrella without doing anything while the editor runs on llama.cpp. Bandit
-  is started last on purpose: it binds the port the editor talks to.
+  umbrella doing nothing while the editor runs on llama.cpp. Bandit is started
+  last on purpose: it binds the port the editor talks to.
   """
   @spec child_specs() :: [Supervisor.child_spec() | {module(), term()}]
   def child_specs do
@@ -35,8 +35,8 @@ defmodule LlmServer.Application do
 
   @doc """
   True when this app should serve. Driven by the `:llm` app's `:backend`, so
-  one switch decides which backend runs and `LLM_BACKEND=axon` is the only
-  thing a user sets.
+  one config value decides which backend runs and the two can never both bind
+  port 8000.
   """
   @spec enabled?() :: boolean()
   def enabled? do
