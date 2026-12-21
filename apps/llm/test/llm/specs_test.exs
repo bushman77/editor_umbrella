@@ -5,192 +5,198 @@ defmodule Llm.SpecsTest do
 
   alias Llm.Specs
 
-  defp names(specs), do: Enum.map(specs, &{&1.name, &1.arity})
+  defp parse!(text) do
+    {:ok, spec} = Specs.parse(text)
+    spec
+  end
 
-  describe "extract/1" do
-    test "reads the module, name, arity, arguments and return type" do
-      source = """
-      defmodule Repo do
-        @spec fetch(String.t(), keyword()) :: {:ok, map()} | {:error, term()}
-        def fetch(id, opts), do: {id, opts}
-      end
-      """
+  describe "parse/1" do
+    test "splits a spec into name, arity, arguments and return type" do
+      spec = parse!("@spec fetch(String.t(), keyword()) :: {:ok, map()} | {:error, term()}")
 
-      assert [spec] = Specs.extract(source)
-      assert spec.module == Repo
-      assert spec.name == :fetch
+      assert spec.name == "fetch"
       assert spec.arity == 2
       assert spec.args == ["String.t()", "keyword()"]
       assert spec.return == "{:ok, map()} | {:error, term()}"
     end
 
-    test "records the line the spec is on" do
-      source = """
-      defmodule A do
-        def untyped, do: :ok
-
-        @spec typed() :: :ok
-        def typed, do: :ok
-      end
-      """
-
-      assert [spec] = Specs.extract(source)
-      assert spec.line == 4
+    test "accepts the text with or without the @spec prefix" do
+      assert parse!("@spec a(t()) :: :ok") == parse!("a(t()) :: :ok")
     end
 
-    test "zero arity is zero arguments, with or without parentheses" do
-      source = """
-      defmodule A do
-        @spec with_parens() :: :ok
-        @spec without_parens :: :ok
-      end
-      """
-
-      assert specs = Specs.extract(source)
-      assert names(specs) == [{:with_parens, 0}, {:without_parens, 0}]
-      assert Enum.all?(specs, &(&1.args == []))
+    test "zero arity, with or without parentheses" do
+      assert parse!("@spec version() :: String.t()").arity == 0
+      assert parse!("@spec version :: String.t()").arity == 0
+      assert parse!("@spec version :: String.t()").args == []
     end
 
-    test "a when guard is unwrapped rather than skipped" do
-      source = """
-      defmodule A do
-        @spec map(Enumerable.t(), (element -> result)) :: [result] when element: var, result: var
-        def map(enum, fun), do: Enum.map(enum, fun)
-      end
-      """
+    test "names ending in ? and ! are kept whole" do
+      assert parse!("@spec valid?(t()) :: boolean()").name == "valid?"
+      assert parse!("@spec fetch!(t()) :: map()").name == "fetch!"
+    end
 
-      assert [spec] = Specs.extract(source)
-      assert spec.name == :map
+    test "a when guard is dropped from the return type" do
+      spec = parse!("@spec map(Enumerable.t(), (el -> res)) :: [res] when el: var, res: var")
+
       assert spec.arity == 2
-      assert spec.return == "[result]"
+      assert spec.return == "[res]"
     end
 
-    test "every clause of a multi-clause spec is kept" do
-      source = """
-      defmodule A do
-        @spec parse(binary()) :: {:ok, term()}
-        @spec parse(nil) :: :error
-        def parse(nil), do: :error
-        def parse(bin), do: {:ok, bin}
-      end
-      """
+    test "a multi-line spec collapses to one line" do
+      spec =
+        parse!("""
+        @spec build(String.t(), keyword()) ::
+                {:ok, map()}
+                | {:error, term()}
+        """)
 
-      specs = Specs.extract(source)
-
-      assert names(specs) == [{:parse, 1}, {:parse, 1}]
-      assert Enum.map(specs, & &1.return) == ["{:ok, term()}", ":error"]
+      assert spec.args == ["String.t()", "keyword()"]
+      assert spec.return == "{:ok, map()} | {:error, term()}"
     end
 
-    test "nested modules concatenate the way Elixir does" do
-      source = """
-      defmodule Outer do
-        @spec outer() :: :ok
-        def outer, do: :ok
+    test "commas inside an argument's own brackets do not split it" do
+      spec = parse!("@spec run(%{a: integer(), b: atom()}, [{:ok, term()}]) :: :ok")
 
-        defmodule Inner do
-          @spec inner() :: :ok
-          def inner, do: :ok
-        end
-
-        @spec after_inner() :: :ok
-        def after_inner, do: :ok
-      end
-      """
-
-      assert [outer, inner, after_inner] = Specs.extract(source)
-      assert outer.module == Outer
-      assert inner.module == Outer.Inner
-      # The stack has to pop, or this one inherits Outer.Inner.
-      assert after_inner.module == Outer
+      assert spec.arity == 2
+      assert spec.args == ["%{a: integer(), b: atom()}", "[{:ok, term()}]"]
     end
 
-    test "sibling modules in one file are kept apart" do
-      source = """
-      defmodule A do
-        @spec a() :: :ok
-      end
+    test "an anonymous function argument is one argument" do
+      spec = parse!("@spec each(t(), (term(), term() -> :ok)) :: :ok")
 
-      defmodule B do
-        @spec b() :: :ok
-      end
-      """
-
-      assert [a, b] = Specs.extract(source)
-      assert a.module == A
-      assert b.module == B
+      assert spec.arity == 2
+      assert spec.args == ["t()", "(term(), term() -> :ok)"]
     end
 
-    test "a spec outside any module has no module" do
-      assert [spec] = Specs.extract("@spec loose() :: :ok")
-      assert spec.module == nil
+    test "the :: inside a bitstring type does not split the spec" do
+      spec = parse!("@spec decode(<<_::8, _::_*16>>) :: {:ok, binary()}")
+
+      assert spec.arity == 1
+      assert spec.args == ["<<_::8, _::_*16>>"]
+      assert spec.return == "{:ok, binary()}"
     end
 
-    test "source with no specs yields nothing" do
-      assert Specs.extract("defmodule A do\n  def a, do: :ok\nend") == []
+    test "a :: inside a quoted string does not split the spec" do
+      spec = parse!(~S|@spec tag(String.t()) :: {:tagged, "a :: b"}|)
+
+      assert spec.return == ~S|{:tagged, "a :: b"}|
     end
 
-    test "source that does not parse yields nothing rather than raising" do
-      assert Specs.extract("defmodule A do") == []
-      assert Specs.extract("@spec (((") == []
+    test "keyword and map return types survive intact" do
+      assert parse!("@spec opts() :: [timeout: timeout(), name: atom()]").return ==
+               "[timeout: timeout(), name: atom()]"
+
+      assert parse!("@spec shape() :: %{required(:a) => integer()}").return ==
+               "%{required(:a) => integer()}"
     end
 
-    test "non-binary input yields nothing" do
-      assert Specs.extract(nil) == []
+    test "callbacks are read too, and say so" do
+      spec = parse!("@callback handle(messages :: [map()], opts :: keyword()) :: {:ok, map()}")
+
+      assert spec.kind == :callback
+      assert spec.name == "handle"
+      assert spec.arity == 2
+      assert spec.args == ["[map()]", "keyword()"], "named arguments keep the type, not the name"
     end
 
-    test "other module attributes are ignored" do
-      source = """
-      defmodule A do
-        @type t :: map()
-        @callback handle(t()) :: :ok
-        @moduledoc "not a spec"
-        @spec real(t()) :: :ok
-      end
-      """
+    test "macrocallbacks too" do
+      assert parse!("@macrocallback expand(t()) :: Macro.t()").kind == :macrocallback
+    end
 
-      assert names(Specs.extract(source)) == [{:real, 1}]
+    test "a plain spec is kind :spec, with or without the prefix" do
+      assert parse!("@spec a() :: :ok").kind == :spec
+      assert parse!("a() :: :ok").kind == :spec
+    end
+
+    test "a named argument that is a bitstring keeps its own ::" do
+      spec = parse!("@callback decode(data :: <<_::8>>) :: :ok")
+
+      assert spec.args == ["<<_::8>>"]
+    end
+
+    test "text that is not a spec is an error rather than a crash" do
+      assert Specs.parse("@spec") == :error
+      assert Specs.parse("") == :error
+      assert Specs.parse("just some prose") == :error
+      assert Specs.parse("@spec :: :ok") == :error
+      assert Specs.parse("@spec thing() ::") == :error
+      assert Specs.parse(nil) == :error
     end
   end
 
-  describe "for_name/2" do
-    test "filters to one function across its clauses" do
-      source = """
-      defmodule A do
-        @spec wanted(integer()) :: integer()
-        @spec wanted(nil) :: nil
-        @spec other(atom()) :: atom()
-      end
+  describe "parse_all/1" do
+    test "reads the newline-joined clauses SourceAnalysis puts on symbol.spec" do
+      text = "@spec parse(binary()) :: {:ok, term()}\n@spec parse(nil) :: :error"
+
+      assert [first, second] = Specs.parse_all(text)
+      assert first.args == ["binary()"]
+      assert second.return == ":error"
+    end
+
+    test "keeps multi-line clauses together" do
+      text = """
+      @spec a(integer()) ::
+              :ok
+      @spec b(atom()) :: :error
       """
 
-      assert names(Specs.for_name(source, :wanted)) == [{:wanted, 1}, {:wanted, 1}]
-      assert Specs.for_name(source, :missing) == []
+      assert [a, b] = Specs.parse_all(text)
+      assert {a.name, a.return} == {"a", ":ok"}
+      assert {b.name, b.return} == {"b", ":error"}
+    end
+
+    test "a block mixing specs and callbacks keeps both" do
+      text = "@spec a() :: :ok\n@callback b(t()) :: :ok"
+
+      assert [a, b] = Specs.parse_all(text)
+      assert {a.kind, a.name} == {:spec, "a"}
+      assert {b.kind, b.name} == {:callback, "b"}
+    end
+
+    test "drops clauses that do not parse instead of failing the batch" do
+      text = "@spec good() :: :ok\n@spec !!!\n@spec also_good(t()) :: :ok"
+
+      assert Specs.parse_all(text) |> Enum.map(& &1.name) == ["good", "also_good"]
+    end
+
+    test "nil and empty text yield nothing" do
+      assert Specs.parse_all(nil) == []
+      assert Specs.parse_all("") == []
     end
   end
 
-  describe "against this repo's own source" do
-    test "reads every spec in a real module" do
-      specs =
-        "lib/llm/specs.ex"
-        |> Path.expand(__DIR__ |> Path.join("../.."))
-        |> File.read!()
-        |> Specs.extract()
+  describe "against every spec in this repo" do
+    test "parses the specs SourceAnalysis extracts, with matching arity" do
+      symbols =
+        "apps/*/lib/**/*.ex"
+        |> Path.wildcard()
+        |> Enum.flat_map(fn path ->
+          path
+          |> File.read!()
+          |> Llm.SourceAnalysis.analyze()
+          |> Map.get(:symbols)
+        end)
+        |> Enum.filter(&is_binary(&1.spec))
 
-      assert {:extract, 1} in names(specs)
-      assert {:for_name, 2} in names(specs)
-      assert Enum.all?(specs, &(&1.module == Llm.Specs))
-      assert Enum.all?(specs, &is_integer(&1.line))
+      assert length(symbols) > 100, "expected the repo to be spec-heavy"
+
+      failures =
+        Enum.flat_map(symbols, fn symbol ->
+          case Specs.parse_all(symbol.spec) do
+            [] -> [{symbol.module, symbol.name, :unparsed}]
+            specs -> arity_mismatches(symbol, specs)
+          end
+        end)
+
+      assert failures == []
     end
 
-    test "a module whose specs carry defaults and multiple arities" do
-      specs =
-        "lib/llm/source_types.ex"
-        |> Path.expand(__DIR__ |> Path.join("../.."))
-        |> File.read!()
-        |> Specs.extract()
-
-      assert {:code?, 1} in names(specs)
-      assert {:language, 2} in names(specs)
-      assert Enum.find(specs, &(&1.name == :code?)).return == "boolean()"
+    defp arity_mismatches(symbol, specs) do
+      if Enum.any?(specs, &(&1.arity in symbol.arities and &1.name == symbol.name)) do
+        []
+      else
+        [{symbol.module, symbol.name, symbol.arities, Enum.map(specs, & &1.arity)}]
+      end
     end
   end
 end

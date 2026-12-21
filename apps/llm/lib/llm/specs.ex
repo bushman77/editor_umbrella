@@ -1,155 +1,266 @@
 defmodule Llm.Specs do
   @moduledoc """
-  Extracts `@spec` attributes from Elixir source as structured data.
+  Splits the source text of an `@spec` into its argument and return types.
 
-  Every public function in this umbrella carries a `@spec` -- the check in
-  `LlmTest` enforces it -- so a project's specs are a complete, maintained
-  description of what each function takes and returns. `Llm.SourceChunks`
-  already keeps the signature inside each chunk's text, but as prose:
-  `Llm.ContextPack.TermRetrieval` can only match the words in it. This module
-  turns that text into something indexable.
+  `Llm.SourceAnalysis` already finds every spec in a file and keeps its
+  source text on `symbol.spec`, so this does not parse files: it takes that
+  text and makes it indexable. The caller already knows the module, which is
+  why nothing here reports one.
 
-  Pure and defensive: source that does not parse yields `[]` rather than
-  raising, because an editor is usually looking at code mid-edit.
+  `@callback` and `@macrocallback` share the grammar and are read too --
+  `symbol.spec` carries their text for behaviour symbols -- and `kind` says
+  which was written. A callback is a function you must implement rather than
+  one you can call, so an index will usually want to tell them apart.
+
+  Text, not AST, on purpose. `Llm.SourceAnalysis` parses with a
+  `static_atoms_encoder` so that scanning any number of projects cannot fill
+  the atom table, which leaves `{:ok, map()}` quoted as `{"ok", ...}` --
+  rendering that back through `Macro.to_string/1` would print `{"ok", map()}`
+  and quietly corrupt every type containing an atom. Reading the source text
+  keeps the types exactly as written, which is also what you would want to
+  show someone.
+
+  Types come back verbatim, so `String.t()` and `binary()` are different
+  strings even though they are the same type. Normalising is a job for
+  whatever builds the index. Named arguments lose their names:
+  `name :: String.t()` is recorded as the type, since that is what gets
+  indexed and the name is still in `symbol.spec` for anyone who wants it.
 
   ## Examples
 
-      iex> [spec] = Llm.Specs.extract(~S'''
-      ...> defmodule Repo do
-      ...>   @spec fetch(String.t(), keyword()) :: {:ok, map()} | :error
-      ...>   def fetch(id, opts), do: {:ok, %{id: id, opts: opts}}
-      ...> end
-      ...> ''')
-      iex> {spec.module, spec.name, spec.arity}
-      {Repo, :fetch, 2}
+      iex> {:ok, spec} = Llm.Specs.parse("@spec fetch(String.t(), keyword()) :: {:ok, map()} | :error")
+      iex> {spec.name, spec.arity}
+      {"fetch", 2}
       iex> {spec.args, spec.return}
       {["String.t()", "keyword()"], "{:ok, map()} | :error"}
   """
 
-  @typedoc """
-  One `@spec`, with its argument and return types rendered back to source
-  text. `module` is nil for a spec written outside any `defmodule`.
-  """
+  @typedoc "One parsed `@spec`. Names are strings, as everywhere in analysis."
   @type t :: %{
-          module: module() | nil,
-          name: atom(),
+          kind: :spec | :callback | :macrocallback,
+          name: String.t(),
           arity: non_neg_integer(),
           args: [String.t()],
-          return: String.t(),
-          line: pos_integer()
+          return: String.t()
         }
 
+  # `::` and `,` also occur inside these, so splitting has to count depth.
+  # `<<_::8>>` is the one that bites: a bitstring type contains `::`.
+  @openers %{"(" => ")", "[" => "]", "{" => "}"}
+  @closers %{")" => "(", "]" => "[", "}" => "{"}
+
+  @kinds %{"spec" => :spec, "callback" => :callback, "macrocallback" => :macrocallback}
+  @prefix ~r/\A@(spec|callback|macrocallback)\s+/
+
   @doc """
-  Every `@spec` in `source`, in the order they appear.
+  Parses one spec's source text.
 
-  A function with several spec clauses yields one entry per clause, so
-  `name`/`arity` are not unique.
+  Accepts it with or without a leading `@spec`, `@callback` or
+  `@macrocallback`, across however many lines it was written on, and drops
+  any `when` guard.
 
-      iex> Llm.Specs.extract("not valid elixir ===")
-      []
+      iex> {:ok, spec} = Llm.Specs.parse("@spec size(t()) :: non_neg_integer()")
+      iex> {spec.kind, spec.arity}
+      {:spec, 1}
+
+      iex> {:ok, spec} = Llm.Specs.parse("@callback handle(name :: String.t()) :: :ok")
+      iex> {spec.kind, spec.args}
+      {:callback, ["String.t()"]}
+
+      iex> Llm.Specs.parse("@spec not a spec at all")
+      :error
   """
-  @spec extract(String.t()) :: [t()]
-  def extract(source) when is_binary(source) do
-    case Code.string_to_quoted(source, columns: false) do
-      {:ok, ast} -> collect(ast)
-      {:error, _reason} -> []
+  @spec parse(String.t()) :: {:ok, t()} | :error
+  def parse(text) when is_binary(text) do
+    {kind, body} = strip_prefix(text)
+
+    with {:ok, head, return} <- split_on_arrow(body),
+         {:ok, name, args} <- split_head(head) do
+      {:ok,
+       %{kind: kind, name: name, arity: length(args), args: args, return: drop_guard(return)}}
     end
   end
 
-  def extract(_source), do: []
+  def parse(_text), do: :error
 
   @doc """
-  The specs in `source` for one function name, across all its clauses.
+  Parses every spec in a block of text.
 
-      iex> source = "@spec a(integer()) :: integer()\\n@spec b(atom()) :: atom()"
-      iex> source |> Llm.Specs.for_name(:a) |> Enum.map(& &1.return)
-      ["integer()"]
+  `Llm.SourceAnalysis` joins the clauses of a multi-clause spec with
+  newlines on `symbol.spec`, so this is what that field needs. Anything
+  that does not parse is dropped rather than raising.
+
+      iex> "@spec a() :: :ok\\n@spec a(t()) :: :ok" |> Llm.Specs.parse_all() |> Enum.map(& &1.arity)
+      [0, 1]
   """
-  @spec for_name(String.t(), atom()) :: [t()]
-  def for_name(source, name) when is_binary(source) and is_atom(name) do
-    source |> extract() |> Enum.filter(&(&1.name == name))
+  @spec parse_all(String.t() | nil) :: [t()]
+  def parse_all(text) when is_binary(text) do
+    text
+    |> split_specs()
+    |> Enum.flat_map(fn one ->
+      case parse(one) do
+        {:ok, spec} -> [spec]
+        :error -> []
+      end
+    end)
   end
+
+  def parse_all(_text), do: []
 
   # ---------------------------------------------------------------------------
-  # Walking
+  # Splitting
   # ---------------------------------------------------------------------------
 
-  # `defmodule` nests, so the walk carries a stack and pops on the way out.
-  # `Macro.traverse/4` is what gives us the exit callback that `prewalk` lacks.
-  defp collect(ast) do
-    {_ast, {specs, _stack}} =
-      Macro.traverse(ast, {[], []}, &enter/2, &leave/2)
-
-    Enum.reverse(specs)
+  # A spec can wrap over several lines, so a block is split on the attribute
+  # rather than on newlines. The split is a zero-width lookahead so each piece
+  # keeps its own `@spec` or `@callback` and parse/1 can read the kind.
+  defp split_specs(text) do
+    text
+    |> String.split(~r/(?=^\s*@(?:spec|callback|macrocallback)\s)/m, trim: true)
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == ""))
   end
 
-  defp enter({:defmodule, _meta, [alias_ast | _rest]} = node, {specs, stack}) do
-    {node, {specs, [module_name(alias_ast, stack) | stack]}}
-  end
+  defp strip_prefix(text) do
+    text = String.trim(text)
 
-  defp enter({:@, meta, [{:spec, _spec_meta, [definition]}]} = node, {specs, stack}) do
-    case parse(definition, meta, stack) do
-      {:ok, spec} -> {node, {[spec | specs], stack}}
-      :error -> {node, {specs, stack}}
+    case Regex.run(@prefix, text) do
+      [whole, kind] ->
+        rest = binary_part(text, byte_size(whole), byte_size(text) - byte_size(whole))
+        {Map.fetch!(@kinds, kind), collapse_whitespace(rest)}
+
+      nil ->
+        {:spec, collapse_whitespace(text)}
     end
   end
 
-  defp enter(node, acc), do: {node, acc}
-
-  defp leave({:defmodule, _meta, _args} = node, {specs, [_popped | rest]}) do
-    {node, {specs, rest}}
+  # Multi-line specs keep their indentation; one space reads the same and
+  # compares the same.
+  defp collapse_whitespace(text) do
+    text |> String.replace(~r/\s+/, " ") |> String.trim()
   end
 
-  defp leave(node, acc), do: {node, acc}
+  defp split_on_arrow(text) do
+    case split_at_depth(text, "::") do
+      {head, return} ->
+        head = String.trim(head)
+        return = String.trim(return)
 
-  # Nested modules concatenate onto the enclosing one, the way Elixir does.
-  defp module_name({:__aliases__, _meta, parts}, []) when is_list(parts) do
-    Module.concat(parts)
-  end
+        if head == "" or return == "", do: :error, else: {:ok, head, return}
 
-  defp module_name({:__aliases__, _meta, parts}, [parent | _rest]) when is_list(parts) do
-    Module.concat([parent | parts])
-  end
-
-  defp module_name(_other, [parent | _rest]), do: parent
-  defp module_name(_other, []), do: nil
-
-  # ---------------------------------------------------------------------------
-  # Parsing one spec
-  # ---------------------------------------------------------------------------
-
-  # `@spec name(args) :: return when guards` wraps the whole thing in :when.
-  defp parse({:when, _meta, [definition, _guards]}, meta, stack) do
-    parse(definition, meta, stack)
-  end
-
-  defp parse({:"::", _meta, [head, return]}, meta, stack) do
-    case head do
-      {name, _head_meta, args} when is_atom(name) ->
-        args = arg_list(args)
-
-        {:ok,
-         %{
-           module: List.first(stack),
-           name: name,
-           arity: length(args),
-           args: Enum.map(args, &to_source/1),
-           return: to_source(return),
-           line: Keyword.get(meta, :line, 1)
-         }}
-
-      _other ->
+      nil ->
         :error
     end
   end
 
-  defp parse(_definition, _meta, _stack), do: :error
+  # `@spec f(a) :: b when a: var` -- the guard is not part of the return type.
+  defp drop_guard(return) do
+    case split_at_depth(return, " when ") do
+      {before, _guard} -> String.trim(before)
+      nil -> return
+    end
+  end
 
-  # `@spec name :: t` is legal for zero arity, and quotes its head as
-  # `{name, meta, nil}` rather than with an empty argument list. Anything that
-  # is not a list is no arguments -- never one argument called nil.
-  defp arg_list(args) when is_list(args), do: args
-  defp arg_list(_context), do: []
+  defp split_head(head) do
+    case Regex.run(~r/\A([a-zA-Z_][a-zA-Z0-9_]*[?!]?)\s*(\((.*)\))?\z/s, head) do
+      [_whole, name] -> {:ok, name, []}
+      [_whole, name, _parens, ""] -> {:ok, name, []}
+      [_whole, name, _parens, args] -> {:ok, name, split_args(args)}
+      nil -> :error
+    end
+  end
 
-  defp to_source(ast), do: Macro.to_string(ast)
+  defp split_args(args) do
+    args
+    |> split_all_at_depth(",")
+    |> Enum.map(&(&1 |> String.trim() |> drop_arg_name()))
+    |> Enum.reject(&(&1 == ""))
+  end
+
+  # Callbacks name their arguments: `name :: String.t()`. The type is what
+  # gets indexed. A bitstring's own `::` sits inside `<<>>`, so the
+  # depth-aware split leaves `<<_::8>>` alone.
+  defp drop_arg_name(arg) do
+    case split_at_depth(arg, "::") do
+      {_name, type} -> String.trim(type)
+      nil -> arg
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # Depth-aware scanning
+  # ---------------------------------------------------------------------------
+
+  @doc false
+  @spec split_at_depth(String.t(), String.t()) :: {String.t(), String.t()} | nil
+  def split_at_depth(text, separator) do
+    case find_at_depth(text, separator) do
+      nil ->
+        nil
+
+      index ->
+        {binary_part(text, 0, index),
+         binary_part(
+           text,
+           index + byte_size(separator),
+           byte_size(text) - index - byte_size(separator)
+         )}
+    end
+  end
+
+  defp split_all_at_depth(text, separator) do
+    case split_at_depth(text, separator) do
+      nil -> [text]
+      {before, rest} -> [before | split_all_at_depth(rest, separator)]
+    end
+  end
+
+  defp find_at_depth(text, separator) do
+    scan(text, separator, 0, [], 0, false)
+  end
+
+  # Walks one byte at a time tracking bracket depth and whether we are inside
+  # a quoted string, and reports the first separator sitting at depth zero.
+  defp scan(text, separator, index, stack, bits, in_string?) do
+    cond do
+      index >= byte_size(text) ->
+        nil
+
+      true ->
+        rest = binary_part(text, index, byte_size(text) - index)
+        char = binary_part(text, index, 1)
+
+        cond do
+          in_string? and char == "\\" ->
+            scan(text, separator, index + 2, stack, bits, true)
+
+          char == "\"" ->
+            scan(text, separator, index + 1, stack, bits, not in_string?)
+
+          in_string? ->
+            scan(text, separator, index + 1, stack, bits, true)
+
+          String.starts_with?(rest, "<<") ->
+            scan(text, separator, index + 2, stack, bits + 1, false)
+
+          String.starts_with?(rest, ">>") and bits > 0 ->
+            scan(text, separator, index + 2, stack, bits - 1, false)
+
+          Map.has_key?(@openers, char) ->
+            scan(text, separator, index + 1, [char | stack], bits, false)
+
+          Map.has_key?(@closers, char) ->
+            scan(text, separator, index + 1, pop(stack, Map.fetch!(@closers, char)), bits, false)
+
+          stack == [] and bits == 0 and String.starts_with?(rest, separator) ->
+            index
+
+          true ->
+            scan(text, separator, index + 1, stack, bits, false)
+        end
+    end
+  end
+
+  defp pop([opener | rest], opener), do: rest
+  defp pop(stack, _opener), do: stack
 end
