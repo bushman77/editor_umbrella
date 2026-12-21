@@ -22,35 +22,43 @@ defmodule LlmServer.Application do
   """
   @spec child_specs() :: [Supervisor.child_spec() | {module(), term()}]
   def child_specs do
-    if enabled?() do
-      [
-        {DynamicSupervisor, name: LlmServer.ServingSupervisor, strategy: :one_for_one},
-        {LlmServer.Serving, []}
-      ] ++ bandit_child_specs()
-    else
-      []
+    cond do
+      not enabled?() ->
+        []
+
+      port_in_use?(LlmServer.Config.port()) ->
+        warn_port_in_use()
+        []
+
+      true ->
+        [
+          {DynamicSupervisor, name: LlmServer.ServingSupervisor, strategy: :one_for_one},
+          {LlmServer.Serving, []},
+          {Bandit, bandit_options()}
+        ]
     end
   end
 
   # Bandit raises on :eaddrinuse, which would take the whole umbrella down at
   # boot -- and the likeliest cause is a llama-server the user started by hand
-  # on the same port. Record it and keep going, as `Llm.LlamaServer` does for
-  # a missing executable: the editor still starts, and `Llm.AxonServer`
-  # reports that something else holds the port.
-  defp bandit_child_specs do
-    port = LlmServer.Config.port()
-
-    if port_in_use?(port) do
-      Logger.error(
-        "LlmServer did not start: #{LlmServer.Config.host()}:#{port} is already in use. " <>
-          "If that is a llama-server you started yourself, stop it and restart the editor, " <>
-          "or set a different :port in config :llm_server (and :llm, so the editor follows)."
-      )
-
-      []
-    else
-      [{Bandit, bandit_options()}]
-    end
+  # on the same port. Record it and keep going, as `Llm.LlamaServer` does for a
+  # missing executable, so the editor still starts.
+  #
+  # Nothing at all is started in that case, the loader included. With no
+  # listener there is no /health for the loader's status to reach, so loading
+  # would spend minutes compiling an XLA executable and gigabytes of VRAM that
+  # no request can ever use -- and on one GPU it would be competing for that
+  # VRAM with the very llama-server holding the port. `Llm.AxonServer` reports
+  # the conflict to the editor instead: it requires /health to name a model, so
+  # a llama-server answering there reads as a foreign server, not as ready.
+  defp warn_port_in_use do
+    Logger.error(
+      "LlmServer did not start: #{LlmServer.Config.host()}:#{LlmServer.Config.port()} is " <>
+        "already in use, so neither the model nor the web server was started. If that is a " <>
+        "llama-server you started yourself, stop it and restart the editor -- on a single GPU " <>
+        "it is also holding the VRAM this backend needs. Otherwise set a different :port in " <>
+        "config :llm_server (and :llm, so the editor follows)."
+    )
   end
 
   defp port_in_use?(port) do

@@ -47,15 +47,14 @@ defmodule LlmServer.ApplicationTest do
     assert Enum.any?(specs, &match?({Bandit, _options}, &1))
   end
 
-  test "a port already in use is logged and skipped, not a boot failure" do
+  test "a port already in use starts nothing at all, and is not a boot failure" do
     Application.put_env(:llm_server, :enabled, true)
     Application.put_env(:llm_server, :port, occupied_port())
 
-    specs = LlmServer.Application.child_specs()
-
-    # The loader still runs, so the model loads and /health has something to
-    # report; only the listener is left out.
-    assert Enum.any?(specs, &match?({LlmServer.Serving, []}, &1))
-    refute Enum.any?(specs, &match?({Bandit, _options}, &1))
+    # Without a listener there is no /health for the loader's status to reach,
+    # so loading the model would spend minutes and gigabytes of VRAM that no
+    # request could use -- and would compete for that VRAM with whatever holds
+    # the port.
+    assert LlmServer.Application.child_specs() == []
   end
 end

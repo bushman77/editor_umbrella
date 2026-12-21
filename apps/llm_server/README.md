@@ -163,6 +163,35 @@ While the Axon backend is selected, the same config file also sets `:llm`'s
 `context_size` and `max_tokens` to match the serving, so `Llm.Budget` sizes
 prompts against what the server actually compiled.
 
+### Troubleshooting: CUDA_ERROR_OUT_OF_MEMORY
+
+```text
+XLA backend allocating 5479523942 bytes on device 0 for BFCAllocator
+failed to allocate 5.10GiB ... CUDA_ERROR_OUT_OF_MEMORY: out of memory
+```
+
+Read the allocator dump before blaming the model. `Total size in pool` against
+`memory_limit_` says how much of what EXLA asked for it actually got:
+
+```text
+Total size in pool: 871.50MiB  memory_limit_: 5.10GiB  available size: 4.25GiB
+```
+
+871 MiB of a requested 5.10 GiB means something else already holds the card —
+usually a `llama-server` that is still running. Stop it; on one GPU the two
+backends cannot both be resident. `nvidia-smi` shows who has the memory.
+
+EXLA preallocates about 90% of free VRAM at client start, so it grabs whatever
+is left rather than only what the model needs. To make the two coexist, cap it:
+
+```elixir
+config :exla, :clients,
+  cuda: [platform: :cuda, memory_fraction: 0.5, preallocate: false]
+```
+
+That is a deliberate trade — a smaller pool means less room for XLA's
+temporary buffers, so a sequence length that fit before may stop fitting.
+
 ## VRAM and the sequence-length tradeoff
 
 Qwen3-4B at `bf16` is about **8 GB of weights alone**, plus the KV cache and
@@ -267,11 +296,15 @@ Streaming follows the same path, writing each chunk as
   refuses to start would abort `mix test` for the whole umbrella and stop the
   editor booting. `LlmServer.Serving` calls `Application.ensure_all_started/1`
   during its load and records a failure as `{:exla_unavailable, reason}`.
-* **A busy port is logged, not fatal.** Bandit raises on `:eaddrinuse`, which
-  would take the whole umbrella down at boot, and the likeliest cause is a
-  `llama-server` started by hand on 8000. `LlmServer.Application` checks the
-  port first and, when it is taken, logs what to do and starts everything but
-  the listener. Stop the standalone server and restart.
+* **A busy port is logged, not fatal, and starts nothing.** Bandit raises on
+  `:eaddrinuse`, which would take the whole umbrella down at boot, and the
+  likeliest cause is a `llama-server` started by hand on 8000.
+  `LlmServer.Application` checks the port first and, when it is taken, logs
+  what to do and starts no children — the loader included. With no listener
+  there is no `/health` for its status to reach, so loading would spend
+  minutes compiling and gigabytes of VRAM that no request could use, competing
+  for that VRAM with the very process holding the port. Stop the standalone
+  server and restart.
 * **Status without a dependency.** `Llm.AxonServer` in `apps/llm` reads this
   app's `/health` over HTTP rather than calling it directly, so installs on
   llama.cpp never pull in Nx or XLA. It returns a status map shaped like
