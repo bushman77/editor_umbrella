@@ -46,7 +46,23 @@ profiles = %{
     max_tokens: 2_048,
     micro_batch_size: 256,
     sampling: [temperature: 1.0, top_p: 0.95, top_k: 20, min_p: 0.0, presence_penalty: 0.0],
-    extra_args: ["--threads", "8"]
+    # This template preserves reasoning by default and llama-server says so at
+    # boot. With tool_choice="required" the model spent an entire max_tokens
+    # budget on reasoning_content and emitted no tool call, which Llm.Client
+    # reports as {:reasoning_only, "length"} -- 3,072 tokens and seven minutes
+    # for nothing. Thinking is off here for the same reason it is off for
+    # qwen3.6-35b: reasoning must not eat the ToolLoop's output budget.
+    #
+    # --no-reasoning-preserve is the flag llama-server itself suggests. It only
+    # stops reasoning carrying across turns, so it cannot fix a first-round
+    # overrun on its own; it is here to keep later rounds clean.
+    extra_args: [
+      "--threads",
+      "8",
+      "--chat-template-kwargs",
+      ~s({"enable_thinking":false}),
+      "--no-reasoning-preserve"
+    ]
   },
 
   # Small dense non-thinking model. Fits entirely in 6 GB VRAM.
