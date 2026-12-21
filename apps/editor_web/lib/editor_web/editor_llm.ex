@@ -225,7 +225,10 @@ defmodule EditorWeb.EditorLlm do
     # retrieved snippets share what the fixed parts leave, and two fifths of
     # the budget stay free for tool rounds.
     history = history_messages(assigns)
-    open_files = cached_open_files(Map.get(assigns, :workspace_root) || cwd)
+    # The project being browsed decides this, never the directory the server
+    # was launched from: workspace_root is File.cwd!/0 at mount, so filtering
+    # by it discarded every buffer whenever cwd was another project.
+    open_files = cached_open_files(Editor.ProjectRoot.find(cwd) || cwd)
 
     max_tokens =
       min(@tool_chat_max_tokens, Application.get_env(:llm, :max_tokens, @tool_chat_max_tokens))
@@ -711,8 +714,9 @@ defmodule EditorWeb.EditorLlm do
 
   # Only files inside this project: the cache is shared by every editor
   # session, so another project's open tabs must not reach this prompt.
-  defp cached_open_files(workspace_root) do
-    workspace_root
+  # `root` is the browsed project (see the call site), not workspace_root.
+  defp cached_open_files(root) do
+    root
     |> Editor.OpenFileCache.list_files()
     |> Enum.sort_by(fn opened_file ->
       {if(opened_file.in_focus?, do: 0, else: 1), opened_file.opened_at}
