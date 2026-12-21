@@ -46,10 +46,13 @@ defmodule LlmServer.MixProject do
   defp axon_backend_deps do
     if System.get_env("LLM_BACKEND") == "axon" do
       [
-        {:bumblebee, "~> 0.6"},
-        {:exla, "~> 0.9"},
-        {:nx, "~> 0.9"},
-        {:tokenizers, "~> 0.5"}
+        # Bumblebee 0.7 is the first release with a Qwen3 module; 0.8 moved the
+        # stack to Nx 1.0. Nx is not in mix.lock, so nothing here has to be
+        # matched to an existing entry.
+        {:bumblebee, "~> 0.8"},
+        {:exla, "~> 1.0"},
+        {:nx, "~> 1.0"},
+        {:tokenizers, "~> 0.4"}
       ]
     else
       []

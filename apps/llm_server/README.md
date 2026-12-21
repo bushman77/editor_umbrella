@@ -68,9 +68,11 @@ Everything lives in `config/llm_server.exs`, with environment overrides:
 
 `:model` takes a Hugging Face repo id, or a path to a local directory holding
 a converted checkpoint (anything with a path separator or a leading `~` is
-treated as a path). Qwen3 loads through Bumblebee's `:qwen2` architecture,
-which is named explicitly so a checkpoint whose `model_type` Bumblebee has not
-heard of still loads.
+treated as a path). Bumblebee resolves `Qwen3ForCausalLM` from the checkpoint
+to its own `Bumblebee.Text.Qwen3` module, so no architecture override is
+needed. (Qwen3's *tokenizer* is what maps to `:qwen2`, which Bumblebee also
+handles on its own.) Bumblebee 0.7 is the first release with that module,
+hence the `~> 0.8` requirement.
 
 When `LLM_BACKEND=axon`, the same config file also sets `:llm`'s
 `context_size` and `max_tokens` to match the serving, so `Llm.Budget` sizes
@@ -197,9 +199,9 @@ These are accepted for v1 and documented rather than solved.
    server has to reject.
 3. **Single-slot serving** (`batch_size: 1`): one request at a time. That
    matches how the editor uses the model anyway.
-4. **Qwen3 family only**, through the `:qwen2` architecture. The
-   Ternary Bonsai ternary-quantized GGUF is not supported — GGUF is a
-   llama.cpp format and Bumblebee does not read it.
+4. **Qwen3 family only**, through `Bumblebee.Text.Qwen3`. The Ternary Bonsai
+   ternary-quantized GGUF is not supported — GGUF is a llama.cpp format and
+   Bumblebee does not read it.
 5. **Per-request sampling is ignored.** `temperature`, `top_p`, `top_k` and
    `repetition_penalty` are compiled into the generation config, so the values
    the editor sends cannot take effect; the first request that asks for one

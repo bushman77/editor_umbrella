@@ -36,8 +36,7 @@ defmodule LlmServer.Serving do
   @behaviour LlmServer.ServingBehaviour
 
   # Absent unless LLM_BACKEND=axon at deps.get time.
-  @compile {:no_warn_undefined,
-            [Bumblebee, Bumblebee.Text, Bumblebee.Text.Qwen2, Nx, Nx.Serving, EXLA]}
+  @compile {:no_warn_undefined, [Bumblebee, Bumblebee.Text, Nx, Nx.Serving, EXLA]}
 
   require Logger
 
@@ -235,15 +234,13 @@ defmodule LlmServer.Serving do
     end
   end
 
-  # Qwen3 reuses Qwen2's architecture, which Bumblebee knows as :qwen2. The
-  # module is named explicitly so a checkpoint whose `model_type` Bumblebee
-  # has not heard of still loads instead of failing on an unknown type.
+  # No `module:` override: Bumblebee resolves `Qwen3ForCausalLM` from the
+  # checkpoint to `Bumblebee.Text.Qwen3` itself. (Qwen3's *tokenizer* is the
+  # one that maps to :qwen2, and Bumblebee handles that mapping too.) Naming a
+  # module here would only make the load fail on anything but the exact
+  # architecture guessed.
   defp load_model(source) do
-    Bumblebee.load_model(source,
-      module: Bumblebee.Text.Qwen2,
-      architecture: :for_causal_language_modeling,
-      type: Config.dtype()
-    )
+    Bumblebee.load_model(source, type: Config.dtype())
   end
 
   defp start_serving(model_info, tokenizer, generation_config, opts) do
@@ -259,13 +256,13 @@ defmodule LlmServer.Serving do
         stream: true
       )
 
+    # `batch_size` is not passed again here: `Bumblebee.Text.generation/3`
+    # already sets it from `compile[:batch_size]`, and `Nx.Serving.start_link/1`
+    # raises if the two disagree.
     DynamicSupervisor.start_child(
       LlmServer.ServingSupervisor,
       {Nx.Serving,
-       serving: serving,
-       name: @serving_name,
-       batch_size: 1,
-       batch_timeout: Config.batch_timeout_ms()}
+       serving: serving, name: @serving_name, batch_timeout: Config.batch_timeout_ms()}
     )
   end
 
@@ -297,6 +294,8 @@ defmodule LlmServer.Serving do
     max_new_tokens = Keyword.get(opts, :max_new_tokens) || Config.max_new_tokens()
     stops = opts |> Keyword.get(:stop, []) |> List.wrap() |> Enum.filter(&is_binary/1)
 
+    # The third argument is the distributed preprocessing function; the
+    # identity default is what a local serving wants.
     @serving_name
     |> Nx.Serving.batched_run(%{text: prompt}, &Function.identity/1)
     |> Stream.flat_map(&chunk_text/1)
@@ -304,7 +303,9 @@ defmodule LlmServer.Serving do
     |> stop_at(stops)
   end
 
-  # Streaming servings yield text chunks and a final `{:done, metadata}`.
+  # A streaming serving yields text chunks, plus a final `{:done, metadata}`
+  # if it was built with `stream_done: true`. It is not, so that clause only
+  # guards against the option being turned on later.
   defp chunk_text({:done, _metadata}), do: []
   defp chunk_text(chunk) when is_binary(chunk), do: [chunk]
   defp chunk_text(%{text: text}) when is_binary(text), do: [text]
