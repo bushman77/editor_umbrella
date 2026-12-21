@@ -68,6 +68,64 @@ mix deps.compile xla exla
 Clear `~/.cache/xla` if you need to redo a download that picked the wrong
 target.
 
+### Troubleshooting: EXLA's NIF will not load
+
+```text
+Failed to load NIF library .../exla/priv/libexla:
+'nvshmem_transport_ibrc.so.3: cannot open shared object file'
+```
+
+The prebuilt `xla_extension` archive ships **only** `libxla_extension.so` — no
+CUDA libraries at all — and links against a whole CUDA 12.9-era stack that has
+to come from your system. For `xla` 0.10.0's `cuda12` build that is, among
+others:
+
+```text
+libnvrtc-builtins.so.12.9   <- pinned to CUDA 12.9, not just "CUDA 12"
+libcudnn*.so.9              <- cuDNN 9
+libnccl.so.2                <- NCCL 2
+libnvshmem_host.so.3        <- NVSHMEM 3
+nvshmem_bootstrap_uid.so.3
+nvshmem_transport_ibrc.so.3
+libcublas.so.12, libcufft.so.11, libcusparse.so.12, libnvJitLink.so.12
+```
+
+So an older toolkit (CUDA 12.0, say) fails even though `nvcc` reports 12 and
+the `cuda12` archive was the right pick. The message names whichever library
+the loader missed first; see the whole list with:
+
+```sh
+ldd deps/exla/cache/xla_extension/lib/libxla_extension.so | grep "not found"
+```
+
+Two ways out, neither of which touches a system CUDA that llama.cpp is using:
+
+1. **Add the libraries alongside, from NVIDIA's pip wheels.** This is what
+   PyTorch ships and it stays in its own directory:
+
+   ```sh
+   python3 -m venv ~/.local/share/nvidia-libs
+   ~/.local/share/nvidia-libs/bin/pip install      nvidia-cuda-nvrtc-cu12 nvidia-cublas-cu12 nvidia-cudnn-cu12      nvidia-nccl-cu12 nvidia-nvshmem-cu12 nvidia-cufft-cu12      nvidia-cusparse-cu12 nvidia-nvjitlink-cu12
+   export LD_LIBRARY_PATH="$(find ~/.local/share/nvidia-libs/lib -type d -name lib -path '*nvidia*' | paste -sd:):$LD_LIBRARY_PATH"
+   ```
+
+   CUDA 12 has minor-version compatibility, so a 12.0-era driver generally
+   runs 12.9-built libraries; the driver itself does not need upgrading.
+   Re-run `ldd` to confirm nothing is still missing.
+
+2. **Run on CPU** to get the pipeline working first:
+
+   ```sh
+   XLA_TARGET=cpu mix deps.compile xla exla --force
+   ```
+
+   Correct, and slow enough that it is only useful for checking the plumbing.
+
+Until EXLA loads, the editor still boots and the tests still pass: `exla` is a
+`runtime: false` dependency that `LlmServer.Serving` starts itself, so a
+failure is reported through `/health` and the settings menu as
+`{:exla_unavailable, _}` rather than taking the application down.
+
 ## Configuration
 
 Everything lives in `config/llm_server.exs`, with environment overrides:
@@ -192,6 +250,11 @@ Streaming follows the same path, writing each chunk as
   too: tool rounds still apply (the loop is editor-side), temperature does not
   (see limitation 5). To change the model, edit `:llm_server`'s `:model` and
   restart.
+* **EXLA is started by the serving, not at boot.** It is a `runtime: false`
+  dependency: its NIF needs a complete CUDA stack, and an OTP application that
+  refuses to start would abort `mix test` for the whole umbrella and stop the
+  editor booting. `LlmServer.Serving` calls `Application.ensure_all_started/1`
+  during its load and records a failure as `{:exla_unavailable, reason}`.
 * **A busy port is logged, not fatal.** Bandit raises on `:eaddrinuse`, which
   would take the whole umbrella down at boot, and the likeliest cause is a
   `llama-server` started by hand on 8000. `LlmServer.Application` checks the

@@ -375,5 +375,12 @@ defmodule LlmServer.Router do
   end
 
   defp describe({:model_not_found, path}), do: "Model not found at #{path}"
+
+  defp describe({:exla_unavailable, reason}) do
+    "EXLA could not start, so there is no compiler to generate with. Its NIF needs " <>
+      "CUDA 12.9-era libraries, cuDNN 9, NCCL 2 and NVSHMEM 3 on the library path; see " <>
+      "apps/llm_server/README.md. Underlying error: #{inspect(reason)}"
+  end
+
   defp describe(reason), do: inspect(reason)
 end

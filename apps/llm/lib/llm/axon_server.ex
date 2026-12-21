@@ -84,12 +84,14 @@ defmodule Llm.AxonServer do
 
     case health() do
       {:ok, model} ->
+        # `health/0` only returns `{:ok, model}` with a model name, so there is
+        # nothing to fall back to here.
         Map.merge(base, %{
           running?: true,
           ready?: true,
           starting?: false,
           error: nil,
-          model_name: model || default_model_name()
+          model_name: model
         })
 
       {:loading, model} ->

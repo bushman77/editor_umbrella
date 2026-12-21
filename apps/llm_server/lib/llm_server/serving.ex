@@ -194,7 +194,7 @@ defmodule LlmServer.Serving do
     cond do
       not available?() -> {:error, :bumblebee_not_available}
       not model_present?(source) -> {:error, {:model_not_found, elem(source, 1)}}
-      true -> do_load(source, opts)
+      true -> with :ok <- start_exla(), do: do_load(source, opts)
     end
   rescue
     error -> {:error, error}
@@ -204,6 +204,17 @@ defmodule LlmServer.Serving do
 
   defp model_present?({:local, path}), do: File.dir?(path)
   defp model_present?({:hf, _repo}), do: true
+
+  # EXLA is a `runtime: false` dependency, so it is started here rather than at
+  # boot. Its NIF needs a full CUDA 12.9-era stack present; when something is
+  # missing the application refuses to start, and that has to be a recorded
+  # status, not a crash that takes the editor with it.
+  defp start_exla do
+    case Application.ensure_all_started(:exla) do
+      {:ok, _started} -> :ok
+      {:error, reason} -> {:error, {:exla_unavailable, reason}}
+    end
+  end
 
   defp do_load(source, opts) do
     sequence_length = Keyword.get(opts, :sequence_length, Config.sequence_length())
