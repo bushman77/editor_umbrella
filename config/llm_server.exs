@@ -39,18 +39,24 @@ backend =
   end
 
 # Compiled sequence length. EXLA needs static shapes, so this is the hard
-# ceiling on prompt size: a longer request is refused, never truncated.
-# Longer windows cost VRAM and compile time; 8,192 fits Qwen3-4B at bf16
-# alongside the editor's grounded context packs on a 6 GB card with room to
-# spare for the answer.
-sequence_length = String.to_integer(System.get_env("LLM_SERVER_SEQUENCE_LENGTH", "8192"))
+# ceiling on prompt size: a longer request is refused, never truncated. Longer
+# windows cost VRAM and compile time. 4,096 is chosen to boot on this repo's
+# stated target (RTX 3060, 6 GB), not because it is generous -- Llm.Budget
+# derives the prompt budget from it, so it leaves roughly 1,800 tokens for the
+# context pack. Raise it on a bigger card; see the README's VRAM section.
+sequence_length = String.to_integer(System.get_env("LLM_SERVER_SEQUENCE_LENGTH", "4096"))
 max_new_tokens = String.to_integer(System.get_env("LLM_SERVER_MAX_NEW_TOKENS", "3072"))
 
 config :llm_server,
   # A Hugging Face repo id, or a local directory holding a converted
   # checkpoint (anything with a path separator or a leading ~ is a path).
-  # Qwen3 loads through Bumblebee's :qwen2 architecture.
-  model: System.get_env("LLM_SERVER_MODEL", "Qwen/Qwen3-4B"),
+  #
+  # 1.7B rather than 4B: this backend has no quantization, so 4B at bf16 is
+  # ~8 GB of weights before activations and cannot load on a 6 GB card. The
+  # 4B belongs on the llama.cpp backend, where Q5_K_M puts it at ~2.8 GB --
+  # see the `qwen3-4b` profile in llama.exs. Drop to Qwen/Qwen3-0.6B if 1.7B
+  # will not fit; raise it on a bigger card.
+  model: System.get_env("LLM_SERVER_MODEL", "Qwen/Qwen3-1.7B"),
   dtype: :bf16,
   sequence_length: sequence_length,
   max_new_tokens: max_new_tokens,

@@ -194,14 +194,35 @@ temporary buffers, so a sequence length that fit before may stop fitting.
 
 ## VRAM and the sequence-length tradeoff
 
-Qwen3-4B at `bf16` is about **8 GB of weights alone**, plus the KV cache and
-XLA's workspace: budget **8–10 GB** for the default settings. That does not
-fit the 6 GB RTX 3060 — EXLA will either fail to allocate or spill, and on a
-16 GB machine the CPU fallback is slow. Options, in order of preference:
+There is no quantization here: Bumblebee loads `bf16` weights, so a model
+costs two bytes per parameter and the only levers are the checkpoint, the
+dtype and the sequence length.
 
-* a smaller checkpoint (`Qwen/Qwen3-1.7B`, or a `0.6B` for smoke tests),
-* `dtype: :f16` (same size, sometimes better supported),
-* a shorter `:sequence_length`.
+Measured on an RTX 3060 (6 GB), Qwen3-0.6B at `sequence_length: 4096`:
+
+```text
+weights                          ~1.2 GB
+XLA working set (rematerialized)  3.34 GiB   <- "Can't reduce memory use below..."
+```
+
+So the working set dwarfs the weights at small sizes, and both grow with the
+model. Scaling the checkpoint and the window at the same time is what runs a
+6 GB card out of memory. Rough guidance:
+
+| Card | Workable |
+| --- | --- |
+| 6 GB | `Qwen/Qwen3-0.6B` at 4096 (verified); `1.7B` at 4096 is the ceiling to try |
+| 12 GB | `1.7B` at 8192 |
+| 24 GB+ | `4B` at 8192 |
+
+**Qwen3-4B at bf16 does not fit 6 GB** — ~8 GB of weights before anything
+else. That model belongs on the llama.cpp backend, where `Q5_K_M` puts it at
+~2.8 GB; see the `qwen3-4b` profile in `config/llama.exs`. Quantization is
+the thing llama.cpp has and this backend does not, and on a small card it
+matters more than anything else here.
+
+`dtype: :f16` is the same size as `bf16`, so it saves nothing; it is only
+worth trying if a kernel misbehaves.
 
 Sequence length is the other half of the tradeoff. EXLA needs static shapes,
 so the window is compiled into the executable:
