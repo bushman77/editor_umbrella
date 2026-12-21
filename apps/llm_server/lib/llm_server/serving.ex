@@ -68,6 +68,7 @@ defmodule LlmServer.Serving do
   def serving_name, do: @serving_name
 
   @impl LlmServer.ServingBehaviour
+  @spec status() :: LlmServer.ServingBehaviour.status()
   def status do
     case Process.whereis(__MODULE__) do
       nil -> not_started_status()
@@ -78,6 +79,8 @@ defmodule LlmServer.Serving do
   end
 
   @impl LlmServer.ServingBehaviour
+  @spec token_count(String.t()) ::
+          {:ok, non_neg_integer()} | {:error, LlmServer.ServingBehaviour.reason()}
   def token_count(text) when is_binary(text) do
     with {:ok, tokenizer} <- tokenizer() do
       {:ok, count_tokens(tokenizer, text)}
@@ -85,6 +88,9 @@ defmodule LlmServer.Serving do
   end
 
   @impl LlmServer.ServingBehaviour
+  @spec run(String.t(), keyword()) ::
+          {:ok, LlmServer.ServingBehaviour.completion()}
+          | {:error, LlmServer.ServingBehaviour.reason()}
   def run(prompt, opts \\ []) when is_binary(prompt) and is_list(opts) do
     with {:ok, stream} <- stream(prompt, opts) do
       {chunks, chunk_count} =
@@ -105,6 +111,8 @@ defmodule LlmServer.Serving do
   which is what lets the router write each chunk to the socket as it arrives.
   """
   @impl LlmServer.ServingBehaviour
+  @spec stream(String.t(), keyword()) ::
+          {:ok, Enumerable.t()} | {:error, LlmServer.ServingBehaviour.reason()}
   def stream(prompt, opts \\ []) when is_binary(prompt) and is_list(opts) do
     with :ok <- ensure_ready() do
       warn_about_fixed_sampling(opts)

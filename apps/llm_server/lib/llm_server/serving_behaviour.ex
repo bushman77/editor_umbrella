@@ -12,10 +12,24 @@ defmodule LlmServer.ServingBehaviour do
   @typedoc "Why the serving cannot answer, as reported by `/health`."
   @type reason :: atom() | {atom(), term()}
 
+  @typedoc "A finished generation: the text and how many tokens it took."
+  @type completion :: %{text: String.t(), completion_tokens: non_neg_integer()}
+
+  @typedoc """
+  Whether the model is loaded, and why not when it is not. Shaped like
+  `Llm.LlamaServer.status/0` so the editor's settings menu can render it.
+  """
+  @type status :: %{
+          required(:ready?) => boolean(),
+          required(:model_id) => String.t(),
+          optional(:loading?) => boolean(),
+          optional(:error) => reason() | nil,
+          optional(atom()) => term()
+        }
+
   @doc "Generates a full completion for a rendered prompt."
   @callback run(prompt :: String.t(), opts :: keyword()) ::
-              {:ok, %{text: String.t(), completion_tokens: non_neg_integer()}}
-              | {:error, reason()}
+              {:ok, completion()} | {:error, reason()}
 
   @doc """
   Generates a completion as a stream of text chunks.
@@ -35,11 +49,5 @@ defmodule LlmServer.ServingBehaviour do
   Mirrors `Llm.LlamaServer.status/0`: a missing model is a status, never a
   crash.
   """
-  @callback status() :: %{
-              required(:ready?) => boolean(),
-              required(:model_id) => String.t(),
-              optional(:loading?) => boolean(),
-              optional(:error) => reason() | nil,
-              optional(atom()) => term()
-            }
+  @callback status() :: status()
 end

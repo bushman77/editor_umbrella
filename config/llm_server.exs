@@ -62,7 +62,15 @@ config :llm_server,
   port: 8000,
   batch_timeout_ms: 100
 
-if backend == :axon do
+# Not in :test. The existing suite -- apps/llm's llama-server lifecycle tests
+# and apps/editor_web's request tests against a stubbed server -- is written
+# for the llama.cpp backend, and silently pointing it at Axon would test
+# neither properly: `Llm.AxonServer` would health-check a stub that has no
+# /health, and the `:llm` context_size/max_tokens below would override the
+# profile values those tests assert on. The Axon paths have their own cover:
+# apps/llm_server's suite against a scripted serving, and
+# Llm.AxonBackendTest, which sets `backend: :axon` per test.
+if backend == :axon and config_env() != :test do
   config :llm,
     backend: :axon,
     # Llm.Budget derives the prompt budget from these. They must match what
