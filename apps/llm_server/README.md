@@ -6,6 +6,47 @@ EXLA** instead of llama.cpp. It is a drop-in replacement for the
 same `127.0.0.1:8000`, so `Llm.Client`, `Llm.ToolLoop` and `Llm.ModelOutput`
 are untouched and the editor cannot tell the difference.
 
+## Verdict: not a practical replacement on a small card
+
+This app works, is tested, and serves real inference. It is still **not a
+drop-in replacement for llama.cpp on a 6 GB card**, and almost everything
+below follows from one missing capability: **Bumblebee has no quantization.**
+
+Weights load at `bf16`, two bytes per parameter. llama.cpp's `Q5_K_M` is
+closer to 0.7. On the same RTX 3060:
+
+| | llama.cpp backend | this backend |
+| --- | --- | --- |
+| Model that fits | Qwen3-4B (Q5_K_M, ~2.8 GB) | Qwen3-0.6B–1.7B (bf16) |
+| Context window | 49,152 | 4,096 — 8,192 needs ~8 GiB and OOMs |
+| Start-up | seconds (mmap) | minutes (download, XLA compile, autotune) |
+| Prompt cache between requests | yes | no — every request re-prefills |
+| Per-request sampling | yes | no — compiled into the executable |
+| Vision | yes, with an `mmproj` | no |
+
+The consequence that matters: `Llm.ToolRouter` sends 13 tool schemas every
+request, so the editor needs roughly 5,900 tokens of budget, so it needs
+`sequence_length: 8192`, so it needs ~8 GiB. On 6 GB those cannot all hold at
+once, and **Ask LLM cannot run on this backend on this hardware** — too small a
+window gives `:context_full`, a large enough one runs out of memory. Direct API
+use at 4096 is fine.
+
+Getting there also cost an evening on the native stack: the prebuilt
+`xla_extension` links against a CUDA 12.9-era stack including NVSHMEM 3, whose
+transports NVIDIA installs outside the default library path. That is an open
+upstream issue, not something this app can fix. llama.cpp needed none of it.
+
+**What the experiment did establish.** The port itself is sound — the Qwen3
+chat template, tool-call translation, both response modes and the token
+accounting all match what `Llm.Client` expects, verified against a real model.
+The limits above are the stack's, not this code's.
+
+**What would change the verdict:** a card with headroom (12 GB runs 1.7B at
+8192 comfortably), a leaner tool-schema set, or quantization landing in
+Bumblebee. Until one of those, llama.cpp is the better editor backend on this
+hardware, and the value here is having an all-Elixir inference path with no
+external process — which is an architectural property, not a performance one.
+
 Only one of the two ever runs. **On this branch the Axon backend is the
 default**, set in `config/llm_server.exs` — there is no flag to remember:
 
