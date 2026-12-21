@@ -1,0 +1,236 @@
+# LlmServer
+
+`apps/llm_server` serves the editor's local LLM from **Bumblebee (Axon) on
+EXLA** instead of llama.cpp. It is a drop-in replacement for the
+`llama-server` process that `apps/llm` manages: same OpenAI-compatible API,
+same `127.0.0.1:8000`, so `Llm.Client`, `Llm.ToolLoop` and `Llm.ModelOutput`
+are untouched and the editor cannot tell the difference.
+
+Only one of the two ever runs. The switch is one environment variable.
+
+## Enabling it
+
+```bash
+# Fetch the Nx/EXLA/Bumblebee stack (once). It is opt-in because it pulls a
+# ~200 MB XLA archive that nothing else in the umbrella needs.
+LLM_BACKEND=axon mix deps.get
+
+# Run the editor against it.
+LLM_BACKEND=axon mix phx.server
+```
+
+Without the variable (or with `LLM_BACKEND=llamacpp`) nothing changes: the
+`llm` app starts `llama-server` as before and this app starts no processes at
+all.
+
+> `mix precommit` runs `deps.unlock --unused`, which drops the Axon deps from
+> `mix.lock` when `LLM_BACKEND` is not set — the same thing already happens to
+> `llama_cpp_ex` with `LLM_CPP_BACKEND`. Run precommit with
+> `LLM_BACKEND=axon` if you want them to stay locked.
+
+## Dependencies
+
+| Package | Why |
+| --- | --- |
+| `bumblebee` | Model loading, the Qwen2/Qwen3 architecture, `Text.generation/3` |
+| `nx` | Tensors and `Nx.Serving` |
+| `exla` | The XLA compiler and the CUDA backend |
+| `tokenizers` | Exact token counts (used through Bumblebee) |
+| `bandit`, `plug`, `jason` | The HTTP surface; all three are already in the lockfile |
+
+### EXLA / XLA install notes
+
+EXLA downloads a prebuilt XLA archive on first compile and caches it under
+`~/.cache/xla`. For the RTX 3060 you want the CUDA build:
+
+```bash
+export XLA_TARGET=cuda12          # match your CUDA toolkit
+export ELIXIR_ERL_OPTIONS="+sssdio 128"
+LLM_BACKEND=axon mix deps.compile exla
+```
+
+Without `XLA_TARGET` you get the CPU build, which works but generates at a few
+tokens per second. `nvidia-smi` and `mix run -e 'IO.inspect(EXLA.Client.get_supported_platforms())'`
+are the quickest checks that the GPU was picked up.
+
+## Configuration
+
+Everything lives in `config/llm_server.exs`, with environment overrides:
+
+| Key | Env var | Default |
+| --- | --- | --- |
+| `:model` | `LLM_SERVER_MODEL` | `Qwen/Qwen3-4B` |
+| `:sequence_length` | `LLM_SERVER_SEQUENCE_LENGTH` | `8192` |
+| `:max_new_tokens` | `LLM_SERVER_MAX_NEW_TOKENS` | `3072` |
+| `:dtype` | — | `:bf16` |
+| `:thinking` | — | `true` |
+| `:host` / `:port` | — | `127.0.0.1` / `8000` |
+
+`:model` takes a Hugging Face repo id, or a path to a local directory holding
+a converted checkpoint (anything with a path separator or a leading `~` is
+treated as a path). Qwen3 loads through Bumblebee's `:qwen2` architecture,
+which is named explicitly so a checkpoint whose `model_type` Bumblebee has not
+heard of still loads.
+
+When `LLM_BACKEND=axon`, the same config file also sets `:llm`'s
+`context_size` and `max_tokens` to match the serving, so `Llm.Budget` sizes
+prompts against what the server actually compiled.
+
+## VRAM and the sequence-length tradeoff
+
+Qwen3-4B at `bf16` is about **8 GB of weights alone**, plus the KV cache and
+XLA's workspace: budget **8–10 GB** for the default settings. That does not
+fit the 6 GB RTX 3060 — EXLA will either fail to allocate or spill, and on a
+16 GB machine the CPU fallback is slow. Options, in order of preference:
+
+* a smaller checkpoint (`Qwen/Qwen3-1.7B`, or a `0.6B` for smoke tests),
+* `dtype: :f16` (same size, sometimes better supported),
+* a shorter `:sequence_length`.
+
+Sequence length is the other half of the tradeoff. EXLA needs static shapes,
+so the window is compiled into the executable:
+
+| `sequence_length` | Effect |
+| --- | --- |
+| Shorter | Less KV-cache VRAM, faster compile, smaller prompts allowed |
+| Longer | More VRAM and a longer first-run compile, larger context packs |
+
+Changing it means recompiling the executable on next boot (a few minutes).
+A prompt over the limit is **refused**, not truncated — see below.
+
+## API
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /v1/chat/completions` | The editor's path. Streaming and non-streaming. |
+| `GET /v1/models` | The one loaded model, with its compiled limits. |
+| `POST /tokenize` | Exact token counts for `Llm.TokenCount`. |
+| `GET /health` | 200 when the model is loaded, 503 with a reason otherwise. |
+
+`/tokenize` is not part of llama.cpp's OpenAI surface, but `Llm.TokenCount`
+posts there for exact counts and silently falls back to estimates when it is
+missing. Serving it keeps `Llm.Budget`'s measurements exact here too.
+
+Error bodies match llama-server's shape. A prompt that does not fit comes back
+as `exceed_context_size_error`, which `Llm.Client` already maps to
+`{:error, {:context_overflow, message}}`, so the editor reports it the same way
+it reports a llama.cpp context overflow.
+
+## Modules
+
+| Module | Role |
+| --- | --- |
+| `LlmServer` | Public API: `status/0`, `ready?/0`, `model_id/0`, `base_url/0`. |
+| `LlmServer.Config` | Every `:llm_server` config read, with defaults. |
+| `LlmServer.ChatTemplate` | Qwen3's chat template, ported from Jinja. |
+| `LlmServer.ToolCalls` | Generated text ↔ OpenAI `tool_calls`. |
+| `LlmServer.Completion` | Builds the OpenAI response bodies. |
+| `LlmServer.Serving` | Owns the model, tokenizer and `Nx.Serving` process. |
+| `LlmServer.ServingBehaviour` | The contract the router dispatches through. |
+| `LlmServer.Router` | The Plug/Bandit HTTP surface. |
+| `LlmServer.Application` | Supervision tree; empty unless the backend is `:axon`. |
+
+`ChatTemplate`, `ToolCalls` and `Completion` are pure, which is why the test
+suite needs no model.
+
+## Request flow
+
+```text
+Llm.Client.chat_completion/2
+  -> POST 127.0.0.1:8000/v1/chat/completions
+       -> LlmServer.ToolCalls.encode_tool/1     (tool schemas -> system turn)
+       -> LlmServer.ChatTemplate.render/2       (messages -> prompt string)
+       -> LlmServer.Serving.token_count/1       (prompt_tokens; refuse if too long)
+       -> LlmServer.Serving.run/2               (Nx.Serving.batched_run/3)
+       -> LlmServer.ToolCalls.extract/1         (text -> {content, tool_calls})
+       -> LlmServer.Completion.chat_completion/1
+  -> Llm.Client.parse_completion_body/1
+```
+
+Streaming follows the same path, writing each chunk as
+`data: {"choices":[{"delta":{"content":...}}]}` and ending with
+`data: [DONE]`.
+
+## Decisions worth knowing
+
+* **Leaked `<think>` blocks are left in `content`**, exactly as llama.cpp
+  leaves them. `Llm.ModelOutput.strip_reasoning/1` already removes them, and
+  stripping here too would diverge from the backend being replaced.
+* **Malformed tool-call blocks stay in `content` as raw text.** Only
+  well-formed `<tool_call>{json}</tool_call>` and `<function=...>` blocks are
+  lifted out; the bare-JSON shape is deliberately left alone, because cutting a
+  JSON object out of an answer *about* code would eat legitimate content.
+  `Llm.ModelOutput.parse_tool_calls/1` recovers the rest downstream.
+* **Thinking is on by default**, as in the stock Qwen3 template. A request may
+  override it with `chat_template_kwargs: {"enable_thinking": false}`, which is
+  the same key the `qwen3.6-35b` llama.cpp profile passes.
+  For the `-Instruct-2507` Qwen3 variants, which have no thinking mode at all,
+  set `thinking: false` in config.
+* **Settings → Profile does not apply here.** Profiles in `config/llama.exs`
+  describe GGUF files and llama.cpp flags, none of which this backend uses.
+  Saving a profile from the menu changes `:llm` config and asks for a server
+  restart that has nothing to restart (`Llm.restart_server/0` returns
+  `{:error, :no_server_to_restart}`); the model served stays the one in
+  `config/llm_server.exs`. Temperature and max-tool-rounds behave differently
+  too: tool rounds still apply (the loop is editor-side), temperature does not
+  (see limitation 5). To change the model, edit `:llm_server`'s `:model` and
+  restart.
+* **Status without a dependency.** `Llm.AxonServer` in `apps/llm` reads this
+  app's `/health` over HTTP rather than calling it directly, so installs on
+  llama.cpp never pull in Nx or XLA. It returns a status map shaped like
+  `Llm.LlamaServer.status/0`, so the settings menu renders it unchanged.
+
+## Known limitations
+
+These are accepted for v1 and documented rather than solved.
+
+1. **No cross-request prefix caching.** Bumblebee's KV cache lives inside one
+   generation call, so every request re-prefills the whole prompt. llama.cpp
+   reuses its prompt cache across requests, which is why the editor
+   deliberately keeps the system message and tool schemas byte-identical
+   between turns. Expect noticeably slower first tokens here, especially with
+   a large grounded context pack; generation speed once started is comparable.
+2. **Fixed compiled sequence length.** XLA needs static shapes, so the window
+   cannot grow at runtime. A longer prompt is refused with a clear
+   context-overflow error instead of being truncated, and `:llm`'s
+   `context_size` is set to match so the tool loop does not build prompts the
+   server has to reject.
+3. **Single-slot serving** (`batch_size: 1`): one request at a time. That
+   matches how the editor uses the model anyway.
+4. **Qwen3 family only**, through the `:qwen2` architecture. The
+   Ternary Bonsai ternary-quantized GGUF is not supported — GGUF is a
+   llama.cpp format and Bumblebee does not read it.
+5. **Per-request sampling is ignored.** `temperature`, `top_p`, `top_k` and
+   `repetition_penalty` are compiled into the generation config, so the values
+   the editor sends cannot take effect; the first request that asks for one
+   logs a warning saying so. `max_tokens` and `stop` *are* honoured, by ending
+   the token stream early. Set sampling in `config/llm_server.exs` and restart.
+6. **Text only.** There is no projector, so image turns are refused with a 400
+   naming the limitation instead of being answered as if the model had seen
+   the screenshot. Use `LLM_BACKEND=llamacpp` with an `mmproj` profile for
+   vision.
+7. **Streaming tool calls are not deltas.** They arrive as a single message
+   chunk before the final chunk. The editor only uses `stream: false`, so
+   per-delta assembly would be unused code.
+
+## Testing
+
+```bash
+mix test apps/llm_server/test
+```
+
+No test downloads a model: the router dispatches through
+`LlmServer.Config.serving_module/0`, and `config/test.exs` points it at
+`LlmServer.FakeServing`, which answers from a per-process script. The app is
+also switched off in tests, so nothing binds port 8000.
+
+Coverage:
+
+* `chat_template_test.exs` — golden prompts for plain turns, tool definitions,
+  assistant tool-call turns, grouped tool results, and thinking on/off
+* `tool_calls_test.exs` — well-formed, malformed and multiple blocks, plus
+  JSON argument edge cases
+* `router_test.exs` — non-streaming and streaming requests, SSE framing,
+  usage counts, context overflow, image rejection, health, models, tokenize
+* `serving_test.exs` — stop-sequence handling and the not-started status
+* `config_test.exs` — Hugging Face vs local model sources
