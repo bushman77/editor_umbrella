@@ -93,13 +93,43 @@ defmodule LlmServer.Serving do
           {:ok, LlmServer.ServingBehaviour.completion()}
           | {:error, LlmServer.ServingBehaviour.reason()}
   def run(prompt, opts \\ []) when is_binary(prompt) and is_list(opts) do
-    with {:ok, stream} <- stream(prompt, opts) do
-      {chunks, chunk_count} =
-        Enum.reduce(stream, {[], 0}, fn chunk, {acc, count} -> {[chunk | acc], count + 1} end)
+    with {:ok, stream} <- stream(prompt, opts), do: consume(stream)
+  end
 
-      text = chunks |> Enum.reverse() |> IO.iodata_to_binary()
+  # A computation that does not fit the GPU still compiles and still reports
+  # ready: XLA only discovers it cannot allocate when a request actually runs
+  # it. Left alone that surfaced as an empty 500 and looked like a bug in the
+  # request, so the failure is caught here and named instead.
+  defp consume(stream) do
+    {chunks, chunk_count} =
+      Enum.reduce(stream, {[], 0}, fn chunk, {acc, count} -> {[chunk | acc], count + 1} end)
 
-      {:ok, %{text: text, completion_tokens: completion_tokens(text, chunk_count)}}
+    text = chunks |> Enum.reverse() |> IO.iodata_to_binary()
+
+    {:ok, %{text: text, completion_tokens: completion_tokens(text, chunk_count)}}
+  rescue
+    error -> {:error, classify(Exception.message(error))}
+  catch
+    :exit, reason -> {:error, classify(Exception.format_exit(reason))}
+  end
+
+  @doc """
+  Turns a generation failure into a reason the router can explain.
+
+  ## Examples
+
+      iex> LlmServer.Serving.classify("Out of memory while trying to allocate 8.01GiB.")
+      {:out_of_memory, "Out of memory while trying to allocate 8.01GiB."}
+
+      iex> LlmServer.Serving.classify("something else went wrong")
+      {:generation_failed, "something else went wrong"}
+  """
+  @spec classify(String.t()) :: {:out_of_memory | :generation_failed, String.t()}
+  def classify(message) when is_binary(message) do
+    if message =~ "Out of memory" or message =~ "RESOURCE_EXHAUSTED" do
+      {:out_of_memory, message}
+    else
+      {:generation_failed, message}
     end
   end
 

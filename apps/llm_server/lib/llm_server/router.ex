@@ -398,6 +398,18 @@ defmodule LlmServer.Router do
 
   defp describe({:model_not_found, path}), do: "Model not found at #{path}"
 
+  # The one failure a user can actually act on, and the lever is not the one
+  # most people reach for first.
+  defp describe({:out_of_memory, message}) do
+    "The compiled computation does not fit the GPU. On this backend memory is " <>
+      "dominated by :sequence_length rather than by model size -- Qwen3-0.6B needs " <>
+      "about 3.3 GiB at 4096 and about 8 GiB at 8192 -- so lowering :sequence_length " <>
+      "in config :llm_server buys far more than a smaller model does. " <>
+      "See apps/llm_server/README.md. Underlying error: #{message}"
+  end
+
+  defp describe({:generation_failed, message}), do: "Generation failed: #{message}"
+
   defp describe({:exla_unavailable, reason}) do
     "EXLA could not start, so there is no compiler to generate with. Its NIF needs " <>
       "CUDA 12.9-era libraries, cuDNN 9, NCCL 2 and NVSHMEM 3 on the library path; see " <>

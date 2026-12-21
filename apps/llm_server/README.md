@@ -226,11 +226,41 @@ So the working set dwarfs the weights at small sizes, and both grow with the
 model. Scaling the checkpoint and the window at the same time is what runs a
 6 GB card out of memory. Rough guidance:
 
+**Sequence length costs more than parameters.** The same Qwen3-0.6B, measured:
+
+| `sequence_length` | XLA working set |
+| --- | --- |
+| 4096 | 3.34 GiB |
+| 8192 | 7.98 GiB |
+
+Doubling the window roughly 2.4x'd the memory, while the weights stayed at
+1.2 GB. So when a request runs out of memory, lowering `:sequence_length` buys
+far more than a smaller checkpoint does — which is the opposite of the first
+instinct.
+
 | Card | Workable |
 | --- | --- |
-| 6 GB | `Qwen/Qwen3-0.6B` at 4096 (verified); `1.7B` at 4096 is the ceiling to try |
+| 6 GB | `Qwen/Qwen3-0.6B` or `1.7B` at 4096; **8192 does not fit at any model size** |
 | 12 GB | `1.7B` at 8192 |
 | 24 GB+ | `4B` at 8192 |
+
+A computation that does not fit still *compiles* and the serving still reports
+ready — XLA only discovers it cannot allocate when a request runs it. That
+arrives as a 503 naming `:sequence_length`, not as a crash, but it does mean
+"ready" means "loaded", not "every request will succeed".
+
+### This backend cannot serve the editor on 6 GB
+
+Worth stating plainly, because it is the branch's real limit rather than a bug
+to fix. `Llm.ToolRouter` sends 13 tool schemas on every request, and with the
+system message that needs roughly 5,900 tokens of budget, which needs
+`sequence_length: 8192`, which needs ~8 GiB. On a 6 GB card those cannot all
+be true at once, so Ask LLM fails with `:context_full` at 4096 and out of
+memory at 8192.
+
+Direct API use at 4096 works, and the editor works on a larger card. On 6 GB
+the editor's path belongs on the llama.cpp backend, which quantizes and fits a
+49k window on the same hardware.
 
 **Qwen3-4B at bf16 does not fit 6 GB** — ~8 GB of weights before anything
 else. That model belongs on the llama.cpp backend, where `Q5_K_M` puts it at

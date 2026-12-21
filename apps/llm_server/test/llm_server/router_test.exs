@@ -195,6 +195,18 @@ defmodule LlmServer.RouterTest do
       assert json(conn)["error"]["message"] =~ "something went wrong inside Nx"
     end
 
+    test "an out-of-memory generation names the sequence length as the lever" do
+      FakeServing.script(
+        result: {:error, {:out_of_memory, "Out of memory while trying to allocate 8.01GiB."}}
+      )
+
+      conn = chat(user("hi"))
+
+      assert conn.status == 503
+      assert json(conn)["error"]["message"] =~ ":sequence_length"
+      assert json(conn)["error"]["message"] =~ "8.01GiB"
+    end
+
     test "an unknown path is a 404" do
       conn = get_path("/nope")
 
