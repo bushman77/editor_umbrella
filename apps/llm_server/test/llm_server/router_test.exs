@@ -172,6 +172,29 @@ defmodule LlmServer.RouterTest do
       assert json(conn)["error"]["message"] =~ "still loading"
     end
 
+    test "a crash in the serving reaches the error handler" do
+      FakeServing.script(result: {:raise, "something went wrong inside Nx"})
+
+      # Plug.ErrorHandler answers the client and then re-raises, so the crash
+      # still reaches the logger and the supervisor.
+      assert_raise Plug.Conn.WrapperError, ~r/something went wrong inside Nx/, fn ->
+        chat(user("hi"))
+      end
+    end
+
+    test "the error handler answers with a readable body, not an empty 500" do
+      conn =
+        LlmServer.Router.handle_errors(conn(:post, "/v1/chat/completions"), %{
+          kind: :error,
+          reason: %RuntimeError{message: "something went wrong inside Nx"},
+          stack: []
+        })
+
+      assert conn.status == 500
+      assert json(conn)["error"]["type"] == "internal_error"
+      assert json(conn)["error"]["message"] =~ "something went wrong inside Nx"
+    end
+
     test "an unknown path is a 404" do
       conn = get_path("/nope")
 

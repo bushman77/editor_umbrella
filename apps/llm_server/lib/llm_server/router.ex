@@ -25,6 +25,7 @@ defmodule LlmServer.Router do
   """
 
   use Plug.Router
+  use Plug.ErrorHandler
 
   require Logger
 
@@ -119,6 +120,27 @@ defmodule LlmServer.Router do
   match _ do
     send_error(conn, 404, "not_found", "No route for #{conn.method} #{conn.request_path}")
   end
+
+  # Without this, anything raised below (Bumblebee, Nx, a shape mismatch) left
+  # Bandit to send a bare 500 with an empty body, and `Llm.Client` surfaced
+  # `{:http_error, 500, ""}` to the editor with nothing to debug from. Now the
+  # reason reaches both the log and the response.
+  @impl Plug.ErrorHandler
+  @spec handle_errors(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def handle_errors(conn, %{kind: kind, reason: reason, stack: stack}) do
+    Logger.error(
+      "LlmServer.Router #{conn.method} #{conn.request_path} crashed: " <>
+        Exception.format(kind, reason, stack)
+    )
+
+    send_error(conn, conn.status || 500, "internal_error", describe_crash(kind, reason))
+  end
+
+  defp describe_crash(:error, %{__exception__: true} = exception) do
+    Exception.message(exception)
+  end
+
+  defp describe_crash(kind, reason), do: "#{kind}: #{inspect(reason)}"
 
   # ---------------------------------------------------------------------------
   # Request building

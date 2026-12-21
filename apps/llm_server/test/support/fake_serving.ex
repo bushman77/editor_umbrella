@@ -30,7 +30,8 @@ defmodule LlmServer.FakeServing do
     * `:completion_tokens` - reported completion tokens
     * `:token_count` - what `token_count/1` returns, e.g. `{:ok, 9_000}`
     * `:status` - fields merged into the status map
-    * `:result` - `:ok`, or `{:error, reason}` to fail generation
+    * `:result` - `:ok`, `{:error, reason}` to fail generation, or
+      `{:raise, message}` to blow up the way a real serving can
   """
   @spec script(keyword()) :: :ok
   def script(opts \\ []) do
@@ -51,6 +52,9 @@ defmodule LlmServer.FakeServing do
   @impl true
   def run(_prompt, _opts) do
     case current_script() do
+      %{result: {:raise, message}} ->
+        raise message
+
       %{result: {:error, reason}} ->
         {:error, reason}
 
@@ -62,6 +66,7 @@ defmodule LlmServer.FakeServing do
   @impl true
   def stream(_prompt, _opts) do
     case current_script() do
+      %{result: {:raise, message}} -> raise message
       %{result: {:error, reason}} -> {:error, reason}
       %{chunks: chunks} when is_list(chunks) -> {:ok, chunks}
       %{text: text} -> {:ok, [text]}
