@@ -42,8 +42,6 @@ defmodule Llm.ProjectMemory.FileChunk do
         }
 
   @spec new(keyword() | map()) :: t()
-  def new(attrs \\ %{})
-
   def new(attrs) when is_list(attrs) do
     attrs
     |> Map.new()

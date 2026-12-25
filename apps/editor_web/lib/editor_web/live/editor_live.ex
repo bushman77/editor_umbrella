@@ -618,7 +618,16 @@ defmodule EditorWeb.EditorLive do
      |> assign(:project_error, "Sync crashed: #{inspect(reason)}")}
   end
 
-  def handle_async({:format_file, path}, {:ok, {:ok, formatted}}, socket) do
+  # Must precede the clause below: Editor.Formatter.format/1 returns
+  # {:ok, :skipped} for an extension it does not format, which the general
+  # {:ok, {:ok, formatted}} pattern also matches. Sitting after it, this
+  # clause never ran, so saving an unformattable file that was still
+  # selected and unedited assigned the atom :skipped as the buffer's
+  # content and flashed "Saved and formatted."
+  def handle_async({:format_file, _path}, {:ok, {:ok, :skipped}}, socket), do: {:noreply, socket}
+
+  def handle_async({:format_file, path}, {:ok, {:ok, formatted}}, socket)
+      when is_binary(formatted) do
     # Only adopt the formatted text if this file is still open and the user
     # has not typed since the save. Otherwise disk is already formatted and
     # the next save picks it up.
@@ -629,8 +638,6 @@ defmodule EditorWeb.EditorLive do
       {:noreply, socket}
     end
   end
-
-  def handle_async({:format_file, _path}, {:ok, {:ok, :skipped}}, socket), do: {:noreply, socket}
 
   def handle_async({:format_file, _path}, {:ok, {:error, message}}, socket) do
     Logger.warning("Post-save formatting failed: #{message}")

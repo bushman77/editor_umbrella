@@ -43,7 +43,7 @@ defmodule Editor.Umbrella.MixProject do
       setup: ["cmd mix setup"],
       # Pre-commit checks: compile, unlock unused deps, format, test
       precommit: [
-        "compile --warning-as-errors",
+        "compile --warnings-as-errors",
         "deps.unlock --unused",
         "format",
         "test"

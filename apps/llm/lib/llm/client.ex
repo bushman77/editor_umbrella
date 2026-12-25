@@ -304,13 +304,9 @@ defmodule Llm.Client do
     get_in(body, ["choices", Access.at(0), "message"])
   end
 
-  defp assistant_message(_body), do: nil
-
   defp finish_reason(body) when is_map(body) do
     get_in(body, ["choices", Access.at(0), "finish_reason"])
   end
-
-  defp finish_reason(_body), do: nil
 
   # Reasoning that leaked into content (`<think>...</think>`) is removed here
   # so no caller ever shows it or treats it as the answer.
@@ -327,8 +323,6 @@ defmodule Llm.Client do
     |> Enum.find(&(&1 != ""))
   end
 
-  defp chat_content(_body), do: nil
-
   # The model spent its whole output budget thinking and produced no answer.
   defp reasoning_only?(%{"reasoning_content" => reasoning}) when is_binary(reasoning),
     do: String.trim(reasoning) != ""
@@ -340,8 +334,6 @@ defmodule Llm.Client do
     |> get_in(["choices", Access.at(0), "message", "tool_calls"])
     |> normalize_tool_calls()
   end
-
-  defp tool_calls(_body), do: []
 
   defp normalize_tool_calls(tool_calls) when is_list(tool_calls) do
     tool_calls

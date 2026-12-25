@@ -62,7 +62,15 @@ defmodule Llm.Agent.Runner do
           | {:error, term()}
   def run(%Request{} = request) do
     root = request.workspace_root
-    max_tokens = request.max_tokens || @tool_chat_max_tokens
+    # Fall back to the active profile's own output limit, not a fixed 4096.
+    # Llm.Profiles.activate/1 puts the profile's :max_tokens in the app env,
+    # and Llm.Budget.context_budget/1 reserves it out of the context window:
+    # on an 8K profile a 4096 reservation left 3840 tokens for the entire
+    # prompt, so a single file read blew the window and the loop answered
+    # from a compacted, truncated context. bonsai-2.5-27b-8k declares 2048,
+    # which leaves 5888.
+    max_tokens =
+      request.max_tokens || Application.get_env(:llm, :max_tokens, @tool_chat_max_tokens)
 
     system_message = system_message(root, request.image)
 
