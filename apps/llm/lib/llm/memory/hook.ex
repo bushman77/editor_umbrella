@@ -72,8 +72,12 @@ defmodule Llm.Memory.Hook do
     :crypto.strong_rand_bytes(9) |> Base.url_encode64(padding: false)
   end
 
+  # stderr_to_stdout, as every other git call in the umbrella does: without it
+  # System.cmd passes git's stderr to the parent, so a workspace that is not a
+  # repository prints "fatal: not a git repository" into the server console --
+  # twice, once per rev-parse -- for what is an expected, handled outcome.
   defp git(root, args) do
-    case System.cmd("git", args, cd: root) do
+    case System.cmd("git", args, cd: root, stderr_to_stdout: true) do
       {out, 0} -> String.trim_trailing(out)
       _ -> nil
     end
