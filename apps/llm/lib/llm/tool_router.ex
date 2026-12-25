@@ -303,7 +303,7 @@ defmodule Llm.ToolRouter do
         function: %{
           name: "editor_find_references",
           description:
-            "Lists everything in the project that refers to a module or function - calls, captures, aliases, imports, requires, uses, behaviours and delegates - each with its file, line, and the module and function it appears in. This is how you answer 'who calls X', 'what uses X' or 'what would break if I change X'. It reads the index, not the files, so it is exhaustive where a text search is not: never grep for callers when you can ask for them.",
+            "Lists everything in the project that refers to a module or function - calls, captures, aliases, imports, requires, uses, behaviours and delegates - each with the module and function it sits in, its file:line, and by default the line of code itself. This is how you answer 'who calls X', 'what uses X' or 'what would break if I change X', and the source lines usually answer HOW each caller calls it, so you do not need to open the files afterwards. It reads the index, not the files, so it is exhaustive where a text search is not: never grep for callers when you can ask for them.",
           parameters: %{
             type: "object",
             properties: %{
@@ -330,6 +330,11 @@ defmodule Llm.ToolRouter do
                 type: "string",
                 description:
                   "Keep only one kind of reference, such as call, capture, alias, import, behaviour or delegate. Omit for all kinds."
+              },
+              include_source: %{
+                type: "boolean",
+                description:
+                  "Include the line of code at each reference, so you can see HOW each caller calls without opening any file. Defaults to true. Omitted automatically past 40 references."
               }
             },
             required: ["root", "module"]
@@ -816,9 +821,18 @@ defmodule Llm.ToolRouter do
          {:ok, function} <- optional_string(args, "function", nil),
          {:ok, arity} <- optional_non_negative_integer(args, "arity"),
          {:ok, kind} <- optional_string(args, "kind", nil),
+         {:ok, with_source?} <- optional_boolean(args, "include_source", true),
          {:ok, absolute_root} <- workspace_root(root),
          {:ok, hits} <- index_references(absolute_root, module, function, arity) do
       hits = if kind, do: Enum.filter(hits, &(&1.kind == kind)), else: hits
+
+      # A reference without its source line forces a file read per caller to
+      # see how it actually calls, which is what the index exists to avoid.
+      # Each file is read once no matter how many references it holds.
+      sources =
+        if with_source? and length(hits) <= @max_source_references,
+          do: reference_sources(hits, absolute_root),
+          else: %{}
 
       {:ok,
        %{
@@ -829,18 +843,10 @@ defmodule Llm.ToolRouter do
          kind: kind,
          count: length(hits),
          kinds: hits |> Enum.map(& &1.kind) |> Enum.frequencies(),
-         references:
-           Enum.map(hits, fn hit ->
-             %{
-               from_module: hit.from_module,
-               from_function: hit.from_function,
-               to_function: hit.to_function,
-               to_arity: hit.to_arity,
-               kind: hit.kind,
-               path: hit.path,
-               line: hit.line
-             }
-           end)
+         source_omitted:
+           with_source? and length(hits) > @max_source_references and
+             "more than #{@max_source_references} references; narrow with function, arity or kind to see source lines",
+         references: Enum.map(hits, &reference_entry(&1, sources))
        }}
     end
   end
@@ -1003,6 +1009,55 @@ defmodule Llm.ToolRouter do
       {:ok, hits} -> {:ok, hits}
       {:error, reason} -> {:error, index_error(reason)}
     end
+  end
+
+  @max_source_references 40
+
+  # Dense on purpose: these results are read inside a tool-loop budget, so
+  # "path:line" beats two fields and "Mod.fun" beats two more.
+  defp reference_entry(hit, sources) do
+    entry = %{
+      from: from_label(hit),
+      kind: hit.kind,
+      at: "#{hit.path}:#{hit.line}"
+    }
+
+    case source_line(sources, hit) do
+      nil -> entry
+      line -> Map.put(entry, :source, line)
+    end
+  end
+
+  defp from_label(%{from_module: nil}), do: "(module level)"
+  defp from_label(%{from_module: module, from_function: nil}), do: module
+  defp from_label(%{from_module: module, from_function: function}), do: "#{module}.#{function}"
+
+  defp source_line(sources, %{path: path, line: line}) when is_integer(line) and line > 0 do
+    with lines when is_list(lines) <- Map.get(sources, path),
+         text when is_binary(text) <- Enum.at(lines, line - 1) do
+      case String.trim(text) do
+        "" -> nil
+        trimmed -> trimmed
+      end
+    else
+      _unavailable -> nil
+    end
+  end
+
+  defp source_line(_sources, _hit), do: nil
+
+  defp reference_sources(hits, absolute_root) do
+    hits
+    |> Enum.map(& &1.path)
+    |> Enum.uniq()
+    |> Enum.reduce(%{}, fn path, acc ->
+      with {:ok, absolute_path} <- resolve_inside_root(absolute_root, path),
+           {:ok, content} <- File.read(absolute_path) do
+        Map.put(acc, path, String.split(content, "\n"))
+      else
+        _unreadable -> acc
+      end
+    end)
   end
 
   defp index_references(root, module, function, arity) do
@@ -1398,7 +1453,15 @@ defmodule Llm.ToolRouter do
   end
 
   defp optional_boolean(args, key, default) do
-    value = Map.get(args, key) || Map.get(args, String.to_atom(key))
+    # `Map.get(args, key) || Map.get(args, atom)` cannot see `false`: a caller's
+    # explicit false is falsy, so it fell through to the default. Harmless
+    # where the default is already false, but it meant `recursive: false` was
+    # silently ignored by editor_list_files and editor_search_text -- a request
+    # for one level always walked the whole tree.
+    value =
+      if Map.has_key?(args, key),
+        do: Map.get(args, key),
+        else: Map.get(args, String.to_atom(key))
 
     case value do
       nil -> {:ok, default}

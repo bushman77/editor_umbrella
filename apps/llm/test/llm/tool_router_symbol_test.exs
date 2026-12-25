@@ -241,10 +241,8 @@ defmodule Llm.ToolRouterSymbolTest do
 
       assert result.count == 1
       assert [hit] = result.references
-      assert hit.from_module == "Caller"
-      assert hit.from_function == "run"
-      assert hit.line == 12
-      assert hit.path == "lib/other.ex"
+      assert hit.from == "Caller.run"
+      assert hit.at == "lib/other.ex:12"
     end
 
     test "module alone returns every reference to it", %{root: root} do
@@ -278,6 +276,58 @@ defmodule Llm.ToolRouterSymbolTest do
       assert hd(result.references).kind == "alias"
     end
 
+    test "each reference carries the line of code, so no file read is needed", %{root: root} do
+      StubIndex.put_references([
+        reference(%{
+          from_module: "Sample",
+          from_function: "add",
+          to_function: "add",
+          to_arity: 2,
+          path: "lib/sample.ex",
+          line: 7
+        })
+      ])
+
+      assert {:ok, result} =
+               ToolRouter.call("editor_find_references", %{
+                 "root" => root,
+                 "module" => "Sample",
+                 "function" => "add"
+               })
+
+      assert [hit] = result.references
+      assert hit.source == "a + b"
+      refute result.source_omitted
+    end
+
+    test "include_source false leaves the source out", %{root: root} do
+      StubIndex.put_references([
+        reference(%{from_module: "Sample", path: "lib/sample.ex", line: 7})
+      ])
+
+      assert {:ok, result} =
+               ToolRouter.call("editor_find_references", %{
+                 "root" => root,
+                 "module" => "Sample",
+                 "include_source" => false
+               })
+
+      refute Map.has_key?(hd(result.references), :source)
+    end
+
+    test "a reference whose file cannot be read still lists the reference", %{root: root} do
+      StubIndex.put_references([
+        reference(%{from_module: "Gone", path: "lib/deleted.ex", line: 3})
+      ])
+
+      assert {:ok, result} =
+               ToolRouter.call("editor_find_references", %{"root" => root, "module" => "Sample"})
+
+      assert [hit] = result.references
+      assert hit.at == "lib/deleted.ex:3"
+      refute Map.has_key?(hit, :source)
+    end
+
     test "no references is an empty answer, not an error", %{root: root} do
       StubIndex.put_references([])
 
@@ -292,6 +342,34 @@ defmodule Llm.ToolRouterSymbolTest do
                ToolRouter.call("editor_find_references", %{"root" => root, "module" => "Sample"})
 
       assert detail =~ "editor_search_text"
+    end
+
+    # optional_boolean/3 used `Map.get(args, key) || Map.get(args, atom)`,
+    # which cannot see false. editor_list_files and editor_search_text both
+    # default :recursive to true, so a request for one level walked the whole
+    # tree instead.
+    test "an explicit false is honoured, not read as the default", %{root: root} do
+      nested = Path.join(root, "lib/deep")
+      File.mkdir_p!(nested)
+      File.write!(Path.join(nested, "buried.ex"), "defmodule Buried do\nend\n")
+
+      assert {:ok, shallow} =
+               ToolRouter.call("editor_list_files", %{
+                 "root" => root,
+                 "path" => "lib",
+                 "recursive" => false
+               })
+
+      refute Enum.any?(shallow.files, &String.contains?(&1.path, "buried.ex"))
+
+      assert {:ok, deep} =
+               ToolRouter.call("editor_list_files", %{
+                 "root" => root,
+                 "path" => "lib",
+                 "recursive" => true
+               })
+
+      assert Enum.any?(deep.files, &String.contains?(&1.path, "buried.ex"))
     end
   end
 
