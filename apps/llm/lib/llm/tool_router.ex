@@ -783,7 +783,19 @@ defmodule Llm.ToolRouter do
          {:ok, symbol} <- one_symbol(hits, module, name),
          {:ok, absolute_path} <- resolve_inside_root(absolute_root, symbol.path),
          {:ok, first, last} <- symbol_line_range(symbol, max(padding, 0)),
-         {:ok, content, _truncated?} <- read_limited(absolute_path, 200_000, first, last) do
+         {:ok, content, truncated?} <- read_limited(absolute_path, 200_000, first, last) do
+      lines =
+        length(:binary.matches(content, "\n")) +
+          if(content == "" or String.ends_with?(content, "\n"), do: 0, else: 1)
+
+      partial? = truncated? and not String.ends_with?(content, "\n")
+
+      # start_line/end_line/next_line/returned_bytes/truncated are the paging
+      # contract Llm.ToolLoop.Page expects of any result carrying :content --
+      # it rebuilds the result with %{result | ...}, which needs every key to
+      # exist already. end_line comes from the content actually returned, not
+      # from the symbol's recorded span, so a clipped read reports what it
+      # really sent.
       {:ok,
        %{
          path: Path.relative_to(absolute_path, absolute_root),
@@ -795,7 +807,10 @@ defmodule Llm.ToolRouter do
          visibility: symbol.visibility,
          spec: symbol.spec,
          start_line: first,
-         end_line: last,
+         end_line: first + lines - 1,
+         next_line: if(truncated? and not partial?, do: first + lines),
+         returned_bytes: byte_size(content),
+         truncated: truncated?,
          content: content
        }}
     end

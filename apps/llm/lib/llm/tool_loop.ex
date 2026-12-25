@@ -352,10 +352,30 @@ defmodule Llm.ToolLoop do
   # Tool results are capped so one large file read cannot overflow the
   # model's context window (editor_read_file allows up to 200 KB).
   defp tool_result_message(result, tool_call, limit) do
-    Llm.Client.tool_result_message(
-      tool_call,
-      Llm.ToolLoop.Page.encode(result, limit, tool_call.name)
-    )
+    Llm.Client.tool_result_message(tool_call, encode_result(result, tool_call, limit))
+  end
+
+  # Executing a tool is already rescued above, but encoding its result was not,
+  # so a result whose shape the pager did not expect took the whole run down
+  # instead of coming back as one failed tool call. The model can retry a tool;
+  # it cannot retry a run.
+  defp encode_result(result, tool_call, limit) do
+    Llm.ToolLoop.Page.encode(result, limit, tool_call.name)
+  rescue
+    error ->
+      Logger.error(
+        "Encoding #{tool_call.name} result failed:\n" <>
+          Exception.format(:error, error, __STACKTRACE__)
+      )
+
+      Jason.encode!(%{
+        ok: false,
+        error: %{
+          error: "tool_result_encoding_failed",
+          tool: tool_call.name,
+          message: Exception.message(error)
+        }
+      })
   end
 
   defp opts_after_tool_round(opts) do

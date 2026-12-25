@@ -21,7 +21,11 @@ defmodule Llm.ToolLoop.Page do
   end
 
   defp shorten(
-         %{ok: true, result: %{files: files, start_entry: first} = list},
+         %{
+           ok: true,
+           result:
+             %{files: files, start_entry: first, count: _, next_entry: _, truncated: _} = list
+         },
          _encoded,
          limit,
          tool_name
@@ -44,7 +48,18 @@ defmodule Llm.ToolLoop.Page do
   end
 
   defp shorten(
-         %{ok: true, result: %{content: text, start_line: first} = file},
+         %{
+           ok: true,
+           result:
+             %{
+               content: text,
+               start_line: first,
+               end_line: _,
+               next_line: _,
+               returned_bytes: _,
+               truncated: _
+             } = file
+         },
          _encoded,
          limit,
          tool_name
@@ -71,7 +86,12 @@ defmodule Llm.ToolLoop.Page do
     end)
   end
 
-  defp shorten(%{ok: true, result: %{matches: matches} = search}, _encoded, limit, tool_name) do
+  defp shorten(
+         %{ok: true, result: %{matches: matches, count: _, truncated: _} = search},
+         _encoded,
+         limit,
+         tool_name
+       ) do
     fit(length(matches), limit, fn count ->
       Llm.ToolLoop.annotate_tool_result(
         %{

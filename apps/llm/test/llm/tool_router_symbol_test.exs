@@ -316,6 +316,28 @@ defmodule Llm.ToolRouterSymbolTest do
                })
     end
 
+    test "the result survives paging, which rebuilds it with %{result | ...}", %{root: root} do
+      # Llm.ToolLoop.Page.shorten/4 rebuilds a content result with the update
+      # syntax, so every key it writes must already be present. A result
+      # missing them raised KeyError from inside Page.encode/3 -- outside the
+      # tool loop's rescue -- and killed the whole agent run.
+      assert {:ok, result} =
+               ToolRouter.call("editor_read_symbol", %{
+                 "root" => root,
+                 "module" => "Sample",
+                 "name" => "add"
+               })
+
+      for key <- [:content, :start_line, :end_line, :next_line, :returned_bytes, :truncated] do
+        assert Map.has_key?(result, key), "paging needs #{inspect(key)} to exist"
+      end
+
+      encoded = Llm.ToolLoop.Page.encode(%{ok: true, result: result}, 120, "editor_read_symbol")
+
+      assert is_binary(encoded)
+      assert String.length(encoded) <= 400
+    end
+
     test "a path escaping the workspace root is refused", %{root: root} do
       StubIndex.put([
         %{
