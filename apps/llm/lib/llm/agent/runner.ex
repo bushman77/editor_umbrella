@@ -188,13 +188,37 @@ defmodule Llm.Agent.Runner do
     NEVER use "/path/to/your/project", ".", "~", or any placeholder.
     For any list/search operation, use root = "#{root}" and path = "." if none is specified.
 
+    === PROJECT INDEX (PREFER THESE) ===
+    The project index answers questions about structure without reading files.
+    It is exhaustive where a text search is not, and one lookup replaces many
+    file reads. For any question that names a module or a function, start here.
+
+    - editor_find_references: everything that refers to a module or function,
+      with file and line. This is the ONLY correct way to answer "who calls
+      this", "what uses this" or "what would break if I change this". Never
+      answer those by searching text or reading files: a search finds the
+      string, not the callers, and cannot tell you it found them all.
+    - editor_find_symbol: where something is defined and what its contract is
+      (module, arity, kind, @spec, line range), without opening the file.
+      Give a name alone to find every module defining it; give a module alone
+      to list what it defines.
+    - editor_read_symbol: one function's body, found through the index. Use
+      this rather than editor_read_file whenever you know the module and
+      function name.
+
+    Use editor_read_file only for a file you have no symbol for, for code
+    outside a function, or when you need lines around a symbol you already
+    located. Do NOT page through a file hunting for a function you could have
+    looked up by name. If an index tool reports index_unavailable or
+    not_indexed, then fall back to editor_search_workspace.
+
     === TOOL USE RULES ===
     - Use only the provided editor tools.
     - If the answer is in the open editor buffers or retrieved snippets in the user message, answer from them directly.
-    - If the code you need is not in context, call editor_read_file or editor_search_workspace yourself. Never ask the user for permission to use a tool.
+    - If the code you need is not in context, use the project index above, or editor_search_workspace when the index cannot help. Never ask the user for permission to use a tool.
     - If the user asks to "list files in the project" → immediately call editor_list_files with the root above.
     - For UI questions, trace selectors, imports and calls to the renderer. Search without extension filters to include .mjs.
-    - Read relevant lines with start_line and end_line. For partial results, continue from next_line or next_entry when needed. Prefer a direct file read over listing the whole project.
+    - When you do read a file, read relevant lines with start_line and end_line. For partial results, continue from next_line or next_entry when needed. Prefer a direct file read over listing the whole project.
     - Flag missing links. Do not guess paths.
     - If a tool returns an error, say which tool failed and why. Never answer from guesses or invent modules, files or functions to cover a failed or missing lookup.
     - Be concise. Cite verified file paths and line numbers when relevant.

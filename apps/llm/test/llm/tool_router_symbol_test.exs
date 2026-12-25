@@ -37,7 +37,21 @@ defmodule Llm.ToolRouterSymbolTest do
        |> Enum.filter(&(&1.module == module))}
     end
 
+    @impl true
+    def find_references(_root, module, function, arity) do
+      {:ok,
+       :persistent_term.get({__MODULE__, :references}, [])
+       |> Enum.filter(fn reference ->
+         reference.to_module == module and
+           (is_nil(function) or reference.to_function == function) and
+           (is_nil(arity) or reference.to_arity == arity)
+       end)}
+    end
+
     def put(symbols), do: :persistent_term.put({__MODULE__, :symbols}, symbols)
+
+    def put_references(references),
+      do: :persistent_term.put({__MODULE__, :references}, references)
   end
 
   @source """
@@ -115,6 +129,7 @@ defmodule Llm.ToolRouterSymbolTest do
         else: Application.delete_env(:llm, :project_index)
 
       :persistent_term.erase({StubIndex, :symbols})
+      :persistent_term.erase({StubIndex, :references})
       File.rm_rf!(trusted)
     end)
 
@@ -183,6 +198,98 @@ defmodule Llm.ToolRouterSymbolTest do
 
       assert {:error, %{error: "index_unavailable", detail: detail}} =
                ToolRouter.call("editor_find_symbol", %{"root" => root, "name" => "add"})
+
+      assert detail =~ "editor_search_text"
+    end
+  end
+
+  describe "editor_find_references" do
+    defp reference(attrs) do
+      Map.merge(
+        %{
+          from_module: nil,
+          from_function: nil,
+          to_module: "Sample",
+          to_function: nil,
+          to_arity: nil,
+          kind: "call",
+          path: "lib/other.ex",
+          line: 1
+        },
+        attrs
+      )
+    end
+
+    test "answers who calls a function, with the caller and line", %{root: root} do
+      StubIndex.put_references([
+        reference(%{
+          from_module: "Caller",
+          from_function: "run",
+          to_function: "add",
+          to_arity: 2,
+          line: 12
+        }),
+        reference(%{from_module: "Other", to_function: "noop", to_arity: 0, line: 3})
+      ])
+
+      assert {:ok, result} =
+               ToolRouter.call("editor_find_references", %{
+                 "root" => root,
+                 "module" => "Sample",
+                 "function" => "add"
+               })
+
+      assert result.count == 1
+      assert [hit] = result.references
+      assert hit.from_module == "Caller"
+      assert hit.from_function == "run"
+      assert hit.line == 12
+      assert hit.path == "lib/other.ex"
+    end
+
+    test "module alone returns every reference to it", %{root: root} do
+      StubIndex.put_references([
+        reference(%{to_function: "add", to_arity: 2}),
+        reference(%{kind: "alias"}),
+        reference(%{kind: "import"})
+      ])
+
+      assert {:ok, result} =
+               ToolRouter.call("editor_find_references", %{"root" => root, "module" => "Sample"})
+
+      assert result.count == 3
+      assert result.kinds == %{"call" => 1, "alias" => 1, "import" => 1}
+    end
+
+    test "kind narrows to one sort of reference", %{root: root} do
+      StubIndex.put_references([
+        reference(%{kind: "call", to_function: "add"}),
+        reference(%{kind: "alias"})
+      ])
+
+      assert {:ok, result} =
+               ToolRouter.call("editor_find_references", %{
+                 "root" => root,
+                 "module" => "Sample",
+                 "kind" => "alias"
+               })
+
+      assert result.count == 1
+      assert hd(result.references).kind == "alias"
+    end
+
+    test "no references is an empty answer, not an error", %{root: root} do
+      StubIndex.put_references([])
+
+      assert {:ok, %{count: 0, references: []}} =
+               ToolRouter.call("editor_find_references", %{"root" => root, "module" => "Sample"})
+    end
+
+    test "points at text search when no index is configured", %{root: root} do
+      Application.delete_env(:llm, :project_index)
+
+      assert {:error, %{error: "index_unavailable", detail: detail}} =
+               ToolRouter.call("editor_find_references", %{"root" => root, "module" => "Sample"})
 
       assert detail =~ "editor_search_text"
     end

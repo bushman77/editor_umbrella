@@ -287,8 +287,40 @@ defmodule Editor.ProjectIndex do
     end)
   end
 
+  @impl Llm.ProjectIndex
+  @spec find_references(String.t(), String.t(), String.t() | nil, non_neg_integer() | nil) ::
+          {:ok, [Llm.ProjectIndex.reference_hit()]} | Llm.ProjectIndex.error()
+  def find_references(root, module, function, arity) when is_binary(module) do
+    with_project(root, fn project_id ->
+      # (project_index_id, to_module, to_function) is already indexed, so this
+      # is the lookup the table was built for.
+      from(r in SourceReference,
+        join: f in IndexedFile,
+        on: f.id == r.file_id,
+        where: r.project_index_id == ^project_id and r.to_module == ^module,
+        order_by: [f.path, r.line],
+        select: {r, f.path}
+      )
+      |> where_to_function(function)
+      |> where_to_arity(arity)
+      |> Repo.all()
+      |> Enum.map(&reference_hit/1)
+    end)
+  end
+
   defp where_module(query, nil), do: query
   defp where_module(query, module), do: where(query, [s], s.module == ^module)
+
+  defp where_to_function(query, nil), do: query
+  defp where_to_function(query, function), do: where(query, [r], r.to_function == ^function)
+
+  defp where_to_arity(query, nil), do: query
+
+  # A module-level reference (an alias or a plain mention) records no arity, so
+  # filtering by one deliberately drops those: an arity means the caller is
+  # asking about a specific function.
+  defp where_to_arity(query, arity) when is_integer(arity),
+    do: where(query, [r], r.to_arity == ^arity)
 
   defp where_arity(query, nil), do: query
 
@@ -322,6 +354,19 @@ defmodule Editor.ProjectIndex do
       types: module.types,
       completeness: module.completeness,
       file_status: file_status
+    }
+  end
+
+  defp reference_hit({%SourceReference{} = reference, path}) do
+    %{
+      from_module: reference.from_module,
+      from_function: reference.from_function,
+      to_module: reference.to_module,
+      to_function: reference.to_function,
+      to_arity: reference.to_arity,
+      kind: reference.kind,
+      path: path,
+      line: reference.line
     }
   end
 

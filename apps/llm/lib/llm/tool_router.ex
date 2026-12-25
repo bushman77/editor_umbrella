@@ -301,6 +301,44 @@ defmodule Llm.ToolRouter do
       %{
         type: "function",
         function: %{
+          name: "editor_find_references",
+          description:
+            "Lists everything in the project that refers to a module or function - calls, captures, aliases, imports, requires, uses, behaviours and delegates - each with its file, line, and the module and function it appears in. This is how you answer 'who calls X', 'what uses X' or 'what would break if I change X'. It reads the index, not the files, so it is exhaustive where a text search is not: never grep for callers when you can ask for them.",
+          parameters: %{
+            type: "object",
+            properties: %{
+              root: %{
+                type: "string",
+                description: "Absolute workspace root directory."
+              },
+              module: %{
+                type: "string",
+                description: "The module being referred to, such as Llm.Budget."
+              },
+              function: %{
+                type: "string",
+                description:
+                  "Narrow to references to this function. Omit to get every reference to the module."
+              },
+              arity: %{
+                type: "integer",
+                minimum: 0,
+                description:
+                  "Narrow to this arity. Drops alias and plain-mention references, which record no arity."
+              },
+              kind: %{
+                type: "string",
+                description:
+                  "Keep only one kind of reference, such as call, capture, alias, import, behaviour or delegate. Omit for all kinds."
+              }
+            },
+            required: ["root", "module"]
+          }
+        }
+      },
+      %{
+        type: "function",
+        function: %{
           name: "editor_read_symbol",
           description:
             "Reads one function's source, found through the project index rather than by line number. Prefer this to editor_read_file when you know which function you want: it returns that function alone, from whichever file defines it, instead of paging a file from the top. If several functions match, it returns the candidates so you can repeat the call with an arity.",
@@ -772,6 +810,41 @@ defmodule Llm.ToolRouter do
     end
   end
 
+  def call("editor_find_references", args) when is_map(args) do
+    with {:ok, root} <- required_string(args, "root"),
+         {:ok, module} <- required_string(args, "module"),
+         {:ok, function} <- optional_string(args, "function", nil),
+         {:ok, arity} <- optional_non_negative_integer(args, "arity"),
+         {:ok, kind} <- optional_string(args, "kind", nil),
+         {:ok, absolute_root} <- workspace_root(root),
+         {:ok, hits} <- index_references(absolute_root, module, function, arity) do
+      hits = if kind, do: Enum.filter(hits, &(&1.kind == kind)), else: hits
+
+      {:ok,
+       %{
+         root: absolute_root,
+         module: module,
+         function: function,
+         arity: arity,
+         kind: kind,
+         count: length(hits),
+         kinds: hits |> Enum.map(& &1.kind) |> Enum.frequencies(),
+         references:
+           Enum.map(hits, fn hit ->
+             %{
+               from_module: hit.from_module,
+               from_function: hit.from_function,
+               to_function: hit.to_function,
+               to_arity: hit.to_arity,
+               kind: hit.kind,
+               path: hit.path,
+               line: hit.line
+             }
+           end)
+       }}
+    end
+  end
+
   def call("editor_read_symbol", args) when is_map(args) do
     with {:ok, root} <- required_string(args, "root"),
          {:ok, module} <- required_string(args, "module"),
@@ -927,6 +1000,13 @@ defmodule Llm.ToolRouter do
 
   defp index_lookup(root, module, name, arity) do
     case Llm.ProjectIndex.find_symbols(root, module, name, arity) do
+      {:ok, hits} -> {:ok, hits}
+      {:error, reason} -> {:error, index_error(reason)}
+    end
+  end
+
+  defp index_references(root, module, function, arity) do
+    case Llm.ProjectIndex.find_references(root, module, function, arity) do
       {:ok, hits} -> {:ok, hits}
       {:error, reason} -> {:error, index_error(reason)}
     end

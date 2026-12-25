@@ -67,6 +67,17 @@ defmodule Llm.ProjectIndex do
           end_line: pos_integer() | nil
         }
 
+  @type reference_hit :: %{
+          from_module: String.t() | nil,
+          from_function: String.t() | nil,
+          to_module: String.t(),
+          to_function: String.t() | nil,
+          to_arity: non_neg_integer() | nil,
+          kind: String.t(),
+          path: String.t(),
+          line: pos_integer() | nil
+        }
+
   @type error :: {:error, :unavailable | :not_indexed | {:store_failed, String.t()} | term()}
 
   @doc "Coverage and freshness of the index for `root`."
@@ -89,6 +100,24 @@ defmodule Llm.ProjectIndex do
   @doc "Every function of `module`, in source order."
   @callback list_functions(root(), module :: String.t()) :: {:ok, [symbol_hit()]} | error()
 
+  @doc """
+  Everything referring to `module`, and to `function`/`arity` when given:
+  calls, captures, aliases, imports, requires, uses, behaviours, delegates
+  and plain module mentions, each with the file and line it appears on.
+
+  This is the reverse direction of `find_symbols/4` -- not "where is this
+  defined" but "what depends on it" -- and it is the only way to answer
+  which callers a change would affect without reading every file. Names
+  that could not be resolved statically are recorded as file diagnostics
+  rather than references, so a hit is a resolved reference.
+  """
+  @callback find_references(
+              root(),
+              module :: String.t(),
+              function :: String.t() | nil,
+              arity :: non_neg_integer() | nil
+            ) :: {:ok, [reference_hit()]} | error()
+
   @doc "The configured store module, or nil."
   @spec store() :: module() | nil
   def store, do: Application.get_env(:llm, :project_index)
@@ -106,6 +135,11 @@ defmodule Llm.ProjectIndex do
 
   @spec list_functions(root(), String.t()) :: {:ok, [symbol_hit()]} | error()
   def list_functions(root, module), do: call(:list_functions, [root, module])
+
+  @spec find_references(root(), String.t(), String.t() | nil, non_neg_integer() | nil) ::
+          {:ok, [reference_hit()]} | error()
+  def find_references(root, module, function \\ nil, arity \\ nil),
+    do: call(:find_references, [root, module, function, arity])
 
   # A store that raises or exits must not take the caller (often the tool
   # loop) down; the failure is logged and returned.
