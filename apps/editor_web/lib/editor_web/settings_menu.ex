@@ -129,7 +129,7 @@ defmodule EditorWeb.SettingsMenu do
   @spec index_progress(Phoenix.LiveView.Socket.t(), map(), String.t() | nil) ::
           Phoenix.LiveView.Socket.t()
   def index_progress(socket, %{root: root} = progress, cwd) do
-    if root == index_root(cwd) do
+    if same_project?(root, index_root(cwd)) do
       case progress do
         %{phase: :done} ->
           socket
@@ -145,6 +145,13 @@ defmodule EditorWeb.SettingsMenu do
   end
 
   def index_progress(socket, _progress, _cwd), do: socket
+
+  # Editor.ProjectIndex.topic/1 keys the topic by Path.expand/1, so a run
+  # started from iex as "~/proj" or "./proj" broadcasts on the same topic we
+  # subscribed to but carries its own spelling of the root. Comparing the raw
+  # strings would drop that progress on the floor.
+  defp same_project?(_root, nil), do: false
+  defp same_project?(root, current), do: Path.expand(root) == Path.expand(current)
 
   @doc false
   @spec index_view(map() | nil, map() | nil) :: status_view()

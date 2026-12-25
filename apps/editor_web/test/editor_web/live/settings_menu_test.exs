@@ -142,6 +142,36 @@ defmodule EditorWeb.SettingsMenuTest do
       assert has_element?(view, "#index-project-button")
       assert has_element?(view, "#refresh-project-index-button")
     end
+
+    # Indexes the whole umbrella (~190 files, ~1000 queries), so it is excluded
+    # by default like the :sunracer tests in apps/editor:
+    #
+    #     mix test --include slow_index
+    @tag :slow_index
+    @tag timeout: 300_000
+    test "clicking Index starts a run and the panel follows it to completion", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      view |> element("#settings-menu-button") |> render_click()
+      view |> element("#index-project-button") |> render_click()
+
+      # The run happens in a supervised task against the LiveView's own cwd;
+      # wait for the indexer's own :done broadcast rather than sleeping.
+      root = SettingsMenu.index_root(File.cwd!())
+      Phoenix.PubSub.subscribe(Editor.PubSub, Editor.ProjectIndex.topic(root))
+      assert_receive {:project_index_progress, %{phase: :done}}, 30_000
+
+      assert render(view) =~ "Ready"
+    end
+
+    test "refreshing reports an unindexed project rather than failing", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      view |> element("#settings-menu-button") |> render_click()
+      html = view |> element("#refresh-project-index-button") |> render_click()
+
+      assert html =~ "project-index-status"
+    end
   end
 
   describe "index_view/2" do
