@@ -198,6 +198,13 @@ defmodule Llm.Agent.Runner do
     already located -- never to hunt for a function by paging. If an index tool
     reports index_unavailable or not_indexed, fall back to editor_search_workspace.
 
+    After editor_find_references, read the callers that matter with
+    editor_read_symbol before judging impact. A reference list and an @spec tell
+    you who calls something and with what types, never what the caller does with
+    the result -- so do not reason about what a change would break from names and
+    specs alone. One editor_find_symbol with module alone lists every function
+    that module defines; do not call it once per function.
+
     === TOOL USE RULES ===
     - Use only the provided editor tools.
     - If the answer is in the open editor buffers or retrieved snippets in the user message, answer from them directly.

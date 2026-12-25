@@ -152,7 +152,13 @@ runtime_defaults = %{
 
 profiles = Map.new(profiles, fn {key, spec} -> {key, Map.merge(runtime_defaults, spec)} end)
 
-profile_key = System.get_env("LLM_PROFILE", "qwen3-4b")
+# bonsai-2.5-27b is the default: 16K of context with a q8_0 KV cache, which
+# leaves room for the index tools to work across files while reasoning well
+# enough to say something useful about what they turn up. qwen3-4b has a far
+# larger window but, at 4B, answers an impact question from names and specs
+# rather than from the code. Use bonsai-2.5-27b-8k on a tighter GPU and
+# qwen3-4b for quick single-file questions.
+profile_key = System.get_env("LLM_PROFILE", "bonsai-2.5-27b")
 
 profile =
   Map.get(profiles, profile_key) ||
