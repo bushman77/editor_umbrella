@@ -19,6 +19,16 @@ config :editor,
 # (Llm.ProjectIndex behaviour); llm itself has no database dependency.
 config :llm, project_index: Editor.ProjectIndex
 
+# Give the VRAM back after every Ask instead of holding the model between
+# questions. llama-server already starts on the first request rather than at
+# boot, so the editor runs with an idle GPU until you ask something, and goes
+# back to idle when the answer lands.
+#
+# The cost is a reload per question -- a few seconds, and llama-server's prefix
+# cache is gone, so a follow-up reprocesses its whole prompt instead of reusing
+# it. Set this to false to keep the model warm between questions instead.
+config :llm, stop_after_request: true
+
 # Configures the mailer
 #
 # By default it uses the "Local" adapter which stores the emails

@@ -112,4 +112,81 @@ defmodule Llm.LlamaServerLifecycleTest do
     assert is_binary(status.model_name)
     assert String.ends_with?(status.model_path, "missing.gguf")
   end
+
+  describe "per-request hold and release" do
+    # The outer setup points :model at a file that does not exist, so a start
+    # fails before it can be owned. These tests need a server that really runs.
+    setup %{dir: dir} do
+      saved = Application.fetch_env(:llm, :stop_after_request)
+
+      File.write!(Path.join(dir, "missing.gguf"), "gguf")
+      executable = Path.join(dir, "llama-server")
+      File.write!(executable, "#!/bin/sh\nsleep 30\n")
+      File.chmod!(executable, 0o755)
+
+      on_exit(fn ->
+        case saved do
+          {:ok, value} -> Application.put_env(:llm, :stop_after_request, value)
+          :error -> Application.delete_env(:llm, :stop_after_request)
+        end
+      end)
+
+      :ok
+    end
+
+    test "in-flight requests are counted" do
+      pid = start_supervised!({Llm.LlamaServer, name: :lifecycle_hold})
+
+      :ok = GenServer.call(pid, :hold_for_request)
+      :ok = GenServer.call(pid, :hold_for_request)
+      assert GenServer.call(pid, :status).in_flight == 2
+
+      :ok = GenServer.call(pid, :release_after_request)
+      assert GenServer.call(pid, :status).in_flight == 1
+
+      :ok = GenServer.call(pid, :release_after_request)
+      assert GenServer.call(pid, :status).in_flight == 0
+    end
+
+    test "releasing does not stop the server when the setting is off" do
+      Application.put_env(:llm, :stop_after_request, false)
+
+      pid = start_supervised!({Llm.LlamaServer, name: :lifecycle_keep_warm, eager_start: true})
+
+      :ok = GenServer.call(pid, :hold_for_request)
+      :ok = GenServer.call(pid, :release_after_request)
+
+      assert GenServer.call(pid, :status).started_by_app?
+    end
+
+    test "the last release stops a server this app started" do
+      Application.put_env(:llm, :stop_after_request, true)
+
+      pid = start_supervised!({Llm.LlamaServer, name: :lifecycle_release, eager_start: true})
+      assert GenServer.call(pid, :status).started_by_app?
+
+      :ok = GenServer.call(pid, :hold_for_request)
+      :ok = GenServer.call(pid, :release_after_request)
+
+      status = GenServer.call(pid, :status)
+      refute status.started_by_app?
+      assert status.in_flight == 0
+    end
+
+    test "a release while another request is in flight leaves the model alone" do
+      Application.put_env(:llm, :stop_after_request, true)
+
+      pid = start_supervised!({Llm.LlamaServer, name: :lifecycle_concurrent, eager_start: true})
+
+      :ok = GenServer.call(pid, :hold_for_request)
+      :ok = GenServer.call(pid, :hold_for_request)
+      :ok = GenServer.call(pid, :release_after_request)
+
+      # One question finished, another is still running: the model stays.
+      assert GenServer.call(pid, :status).started_by_app?
+
+      :ok = GenServer.call(pid, :release_after_request)
+      refute GenServer.call(pid, :status).started_by_app?
+    end
+  end
 end

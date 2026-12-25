@@ -43,7 +43,11 @@ defmodule Llm.LlamaServer do
   defstruct port: nil,
             started_by_app?: false,
             last_exit_status: nil,
-            error: nil
+            error: nil,
+            # Requests currently in flight, for release_after_request/0. A bare
+            # stop-when-done would have one tab's finished question kill the
+            # model out from under another tab's running one.
+            in_flight: 0
 
   @type start_error ::
           {:executable_not_found, String.t()}
@@ -80,6 +84,35 @@ defmodule Llm.LlamaServer do
   def status do
     GenServer.call(__MODULE__, :status, :infinity)
   end
+
+  @doc """
+  Marks a request as started, so `release_after_request/0` knows one is in
+  flight. Pair it with `release_after_request/0` in an `after` block.
+  """
+  @spec hold_for_request() :: :ok
+  def hold_for_request, do: GenServer.call(__MODULE__, :hold_for_request)
+
+  @doc """
+  Marks a request as finished and, when `config :llm, stop_after_request: true`
+  and nothing else is in flight, stops the llama-server this app started.
+
+  This is the long-running equivalent of what `mix bonsai.run` gets from
+  `Application.stop(:llm)`: a server cannot stop its whole llm application
+  after each question, but it can give the VRAM back and let the next request
+  load the model again, since `Llm.ensure_backend_ready/0` already starts it
+  on demand.
+
+  Reloading costs a few seconds per question and throws away llama-server's
+  prefix cache, so a follow-up question reprocesses its whole prompt. That is
+  the trade for not holding the model between questions; set
+  `stop_after_request: false` to keep it warm instead.
+  """
+  @spec release_after_request() :: :ok
+  def release_after_request, do: GenServer.call(__MODULE__, :release_after_request, :infinity)
+
+  @doc "True when a finished request should stop the server it was using."
+  @spec stop_after_request?() :: boolean()
+  def stop_after_request?, do: Application.get_env(:llm, :stop_after_request, false)
 
   @doc """
   Stops the llama-server this app started (if any) and starts it again with
@@ -185,6 +218,14 @@ defmodule Llm.LlamaServer do
     {:reply, wait_until_ready(), state}
   end
 
+  def handle_call(:hold_for_request, _from, %{in_flight: in_flight} = state) do
+    {:reply, :ok, %{state | in_flight: in_flight + 1}}
+  end
+
+  def handle_call(:release_after_request, _from, state) do
+    {:reply, :ok, handle_release(state)}
+  end
+
   @impl true
   def handle_call(:status, _from, state) do
     running? = running?()
@@ -196,6 +237,7 @@ defmodule Llm.LlamaServer do
       # Our process is launching, or a server (ours or not) is loading its model.
       starting?: (state.port != nil or running?) and not ready?,
       started_by_app?: state.started_by_app?,
+      in_flight: state.in_flight,
       last_exit_status: state.last_exit_status,
       error: state.error,
       profile: Application.get_env(:llm, :profile),
@@ -313,6 +355,17 @@ defmodule Llm.LlamaServer do
 
   # Kills the OS process behind our port and waits for the TCP port to free
   # up, so the next start does not just reconnect to the old model.
+  defp handle_release(%{in_flight: in_flight} = state) do
+    state = %{state | in_flight: max(in_flight - 1, 0)}
+
+    if state.in_flight == 0 and stop_after_request?() do
+      Logger.info("Request finished; stopping llama-server to free VRAM")
+      stop_owned(state)
+    else
+      state
+    end
+  end
+
   defp stop_owned(%{port: port, started_by_app?: true} = state) when is_port(port) do
     os_pid =
       case Port.info(port, :os_pid) do

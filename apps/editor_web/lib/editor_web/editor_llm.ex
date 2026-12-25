@@ -150,7 +150,19 @@ defmodule EditorWeb.EditorLlm do
         min(@tool_chat_max_tokens, Application.get_env(:llm, :max_tokens, @tool_chat_max_tokens))
     }
 
-    Llm.Agent.Runner.run(request)
+    # The model loads on the first request (Llm.ensure_backend_ready/0) and is
+    # released when this one finishes, so the editor holds no VRAM between
+    # questions -- the running-server equivalent of what `mix bonsai.run` gets
+    # from Application.stop(:llm), which a web server cannot do per question.
+    # The hold/release pair is counted, so a second tab's question in flight
+    # keeps the model alive until it too is done.
+    Llm.LlamaServer.hold_for_request()
+
+    try do
+      Llm.Agent.Runner.run(request)
+    after
+      Llm.LlamaServer.release_after_request()
+    end
   end
 
   @spec handle_success(term(), String.t() | nil) :: term()
