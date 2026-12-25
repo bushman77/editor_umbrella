@@ -330,72 +330,24 @@ defmodule EditorWeb.EditorLlm do
     ]
   end
 
+  @doc """
+  How `path` relates to `selected_path`. Analysis moved to
+  `Llm.RelatedContext` so a headless caller can classify files too.
+  """
   @spec related_file_reason(String.t() | nil, String.t()) :: String.t()
-  def related_file_reason(nil, _path), do: "related"
+  defdelegate related_file_reason(selected_path, path), to: Llm.RelatedContext, as: :reason
 
-  def related_file_reason(selected_path, path)
-      when is_binary(selected_path) and is_binary(path) do
-    selected_analysis = file_analysis(selected_path)
-    related_analysis = file_analysis(path)
-
-    selected_uses_related? =
-      Enum.any?(related_analysis.defined_modules, &(&1 in selected_analysis.referenced_modules))
-
-    related_uses_selected? =
-      Enum.any?(selected_analysis.defined_modules, &(&1 in related_analysis.referenced_modules))
-
-    cond do
-      selected_uses_related? and related_uses_selected? -> "uses/used by"
-      selected_uses_related? -> "uses"
-      related_uses_selected? -> "used by"
-      convention_related_file?(selected_path, path) -> "test/template"
-      true -> "related"
-    end
-  end
-
-  def related_file_reason(_selected_path, _path), do: "related"
-
+  @doc "The functions in `path` that `selected_path` calls, with specs and heads."
   @spec related_file_functions(String.t() | nil, String.t()) :: [related_file_function()]
-  def related_file_functions(nil, _path), do: []
+  defdelegate related_file_functions(selected_path, path),
+    to: Llm.RelatedContext,
+    as: :functions
 
-  def related_file_functions(selected_path, path)
-      when is_binary(selected_path) and is_binary(path) do
-    called_names = called_related_function_names(selected_path, path)
-
-    path
-    |> Llm.ContextBuilder.extract_function()
-    |> Enum.map(fn function ->
-      %{
-        name: Map.get(function, :name, "[unknown]"),
-        kind: Map.get(function, :kind, "def"),
-        spec: Map.get(function, :spec),
-        head: Map.get(function, :head, "[unknown]"),
-        start_line: Map.get(function, :start_line, 1),
-        end_line: Map.get(function, :end_line, 1)
-      }
-    end)
-    |> Enum.reject(&(&1.name == "[unknown]"))
-    |> Enum.filter(&MapSet.member?(called_names, &1.name))
-    |> Enum.uniq_by(&{&1.name, &1.start_line, &1.end_line})
-    |> Enum.take(8)
-  end
-
+  @doc "`related_file_functions/2` filtered to the public ones."
   @spec related_file_public_contracts(String.t() | nil, String.t()) :: [related_file_contract()]
-  def related_file_public_contracts(nil, _path), do: []
-
-  def related_file_public_contracts(selected_path, path) do
-    related_file_functions(selected_path, path)
-    |> Enum.filter(&public_related_function?/1)
-    |> Enum.map(fn function ->
-      %{
-        name: function.name,
-        spec: function.spec,
-        head: function.head,
-        start_line: function.start_line,
-        end_line: function.end_line
-      }
-    end)
-  end
+  defdelegate related_file_public_contracts(selected_path, path),
+    to: Llm.RelatedContext,
+    as: :public_contracts
 
   defp new_conversation_id(cwd) do
     conversation_id = Llm.Conversation.new_id(cwd)
@@ -495,54 +447,6 @@ defmodule EditorWeb.EditorLlm do
 
     open_file_paths_for_context(cached_paths, open_tabs)
   end
-
-  defp file_analysis(path) do
-    with true <- File.regular?(path),
-         {:ok, content} <- File.read(path) do
-      Llm.ContextBuilder.analyze_file(content)
-    else
-      _ -> Llm.SourceAnalysis.analyze("")
-    end
-  end
-
-  defp convention_related_file?(selected_path, path) do
-    selected_basename = Path.basename(selected_path, Path.extname(selected_path))
-    related_basename = Path.basename(path, Path.extname(path))
-
-    related_basename in [
-      selected_basename,
-      "#{selected_basename}_test"
-    ] or String.ends_with?(path, "/#{selected_basename}_test.exs")
-  end
-
-  defp called_related_function_names(selected_path, related_path) do
-    with true <- File.regular?(selected_path),
-         {:ok, selected_content} <- File.read(selected_path) do
-      related_modules =
-        related_path
-        |> file_analysis()
-        |> Map.get(:defined_modules, [])
-        |> MapSet.new()
-
-      selected_content
-      |> remote_calls_in_content()
-      |> Enum.filter(fn %{module: module_name} ->
-        MapSet.member?(related_modules, module_name)
-      end)
-      |> Enum.map(& &1.function)
-      |> MapSet.new()
-    else
-      _ -> MapSet.new()
-    end
-  end
-
-  # Remote calls (`Mod.fun`), with aliases and `__MODULE__` resolved the
-  # same way ContextBuilder resolves them. Never raises.
-  defp remote_calls_in_content(content) when is_binary(content) do
-    Llm.SourceAnalysis.analyze(content).remote_calls
-  end
-
-  defp public_related_function?(%{kind: kind}), do: kind in ["def", "defmacro", "defdelegate"]
 
   defp assigned_modal_messages(%{llm_messages: messages}) when is_list(messages) do
     to_modal_messages(messages)

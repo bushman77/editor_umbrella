@@ -5,10 +5,32 @@ defmodule Mix.Tasks.Bonsai.Run do
   Executes a prompt file (or an inline question) through Llm.Agent.Runner —
   the same engine the editor's Ask LLM uses, with no browser or LiveView.
 
+  One model per call: llama-server starts when the request needs it and is
+  stopped again when the run ends, so VRAM is only held for the duration of
+  the call. `--keep-warm` leaves it up for the next one.
+
   ## Usage (from the editor_umbrella root)
 
       mix bonsai.run path/to/prompt.md
       mix bonsai.run --question "Explain this project" --workspace ~/SpaceNova
+      mix bonsai.run --model qwen3-4b --question "What does Llm.ToolLoop do?"
+      mix bonsai.run --file apps/llm/lib/llm/tool_loop.ex --question "Explain the budget"
+
+  ## Context parity with the editor
+
+  The editor fills its request from socket assigns. This task fills the same
+  fields through `Llm.Agent.Context`, so a headless run gets the project root
+  (resolved by walking up to the topmost `mix.exs`, not the directory you
+  happened to invoke from), the git branch and dirty files, and the related
+  files with the contracts the selected file calls in each.
+
+  Open editor buffers are the one thing a headless run cannot have — they are
+  unsaved state in the web app's BEAM. `--file` is the stand-in: each one is
+  read from disk and presented to the model as an open buffer, and the first
+  becomes the selected file unless `--selected-file` says otherwise.
+
+  Discovery reads and parses source, so `--no-related` skips it on a large
+  tree.
 
   ## Prompt file format
 
@@ -19,6 +41,8 @@ defmodule Mix.Tasks.Bonsai.Run do
       ---
       workspace: ~/SpaceNova
       policy: read_only
+      model: qwen3-4b
+      files: apps/core/lib/core/world/ai3d_doors.ex
       max_output: 4096
       ---
 
@@ -33,37 +57,99 @@ defmodule Mix.Tasks.Bonsai.Run do
       - Do not commit or push.
 
   Front-matter keys: `workspace`, `policy` (read_only|guarded|trusted),
-  `max_output`. Unrecognised keys are reported and ignored.
+  `model`, `files` (comma-separated), `selected_file`, `max_output`.
+  Unrecognised keys are reported and ignored. A command-line flag always wins
+  over front-matter.
   """
 
   use Mix.Task
 
-  alias Llm.Agent.Request
-  @requirements ["app.start"]
-  @known_keys ~w(workspace policy max_output)
+  alias Llm.Agent.Context
+
+  # Deliberately no @requirements: app.start must happen *after* argv is
+  # parsed, or the model named by --model has already begun loading.
+  @known_keys ~w(workspace policy model files selected_file max_output)
+
+  @parser_opts [
+    question: :string,
+    workspace: :string,
+    file: :keep,
+    selected_file: :string,
+    policy: :string,
+    model: :string,
+    max_output: :integer,
+    keep_warm: :boolean,
+    related: :boolean
+  ]
 
   @impl Mix.Task
   @spec run([String.t()]) :: any()
   def run(args) do
+    {opts, positional, invalid} = OptionParser.parse(args, strict: @parser_opts)
+
+    report_invalid(invalid)
+
+    {objective, front_matter} = objective_and_front_matter(positional, opts)
+
+    # Code and config, but nothing started yet: enough to validate the profile
+    # name and set it before Llm.Application reads it.
+    Mix.Task.run("app.config")
+    select_model(opts, front_matter)
+
     Mix.Task.run("app.start")
 
-    parser_opts = [
-      question: :string,
-      workspace: :string,
-      policy: :string,
-      max_output: :integer
-    ]
+    try do
+      execute(objective, front_matter, opts)
+    after
+      unless opts[:keep_warm], do: stop_llm()
+    end
+  end
 
-    {opts, positional, _invalid} = OptionParser.parse(args, strict: parser_opts)
+  # -- Model selection --------------------------------------------------------
 
+  # LLM_PROFILE is what Llm.Settings.apply(boot?: true) reads at application
+  # start, and it already takes precedence over the saved UI profile, so
+  # setting it here makes --model win without touching Settings. The point of
+  # the flag is that you no longer have to export it in your shell.
+  defp select_model(opts, front_matter) do
+    case opts[:model] || front_matter_value(front_matter, "model") do
+      nil ->
+        :ok
+
+      name ->
+        unless name in Llm.Profiles.names() do
+          Mix.raise("""
+          Unknown model profile #{inspect(name)}.
+
+          Available profiles (config/llama.exs):
+          #{Enum.map_join(Llm.Profiles.names(), "\n", &("  " <> &1))}
+          """)
+        end
+
+        System.put_env("LLM_PROFILE", name)
+        Mix.shell().info("Model: #{name}")
+    end
+  end
+
+  # -- Request assembly -------------------------------------------------------
+
+  defp objective_and_front_matter(positional, opts) do
     case positional do
       [path] ->
-        run_prompt_file(path, opts)
+        case File.read(Path.expand(path)) do
+          {:ok, content} ->
+            {front_matter, body} = split_front_matter(content)
+            report_unknown_keys(front_matter)
+            {build_objective(body), front_matter}
+
+          {:error, reason} ->
+            Mix.raise("Could not read #{path}: #{inspect(reason)}")
+        end
 
       [] ->
         case opts[:question] do
-          question when is_binary(question) -> run_inline(question, opts)
-          _ -> Mix.raise("Usage: mix bonsai.run <prompt.md> | mix bonsai.run --question \"...\"")
+          question when is_binary(question) -> {String.trim(question), %{}}
+          _missing -> Mix.raise(usage())
         end
 
       [_ | _] ->
@@ -71,88 +157,112 @@ defmodule Mix.Tasks.Bonsai.Run do
     end
   end
 
-  defp run_prompt_file(path, opts) do
-    case File.read(Path.expand(path)) do
-      {:ok, content} ->
-        {front_matter, body} = split_front_matter(content)
-        report_unknown_keys(front_matter)
+  defp execute(objective, front_matter, opts) do
+    workspace =
+      Path.expand(
+        opts[:workspace] || front_matter_value(front_matter, "workspace") || File.cwd!()
+      )
 
-        objective = build_objective(body)
-        run_request(objective, front_matter, opts)
+    build_opts = [
+      workspace: workspace,
+      files: files(opts, front_matter),
+      selected_file: opts[:selected_file] || front_matter_value(front_matter, "selected_file"),
+      related: Keyword.get(opts, :related, true),
+      policy: policy(opts, front_matter),
+      max_tokens: opts[:max_output] || int_value(front_matter_value(front_matter, "max_output")),
+      conversation_id: nil
+    ]
+
+    case Context.build(objective, build_opts) do
+      {:ok, request} ->
+        announce(request, opts)
+        dispatch(request)
+
+      {:error, {:not_a_directory, path}} ->
+        Mix.raise("Workspace is not a directory: #{path}")
+
+      {:error, {:not_a_file, path}} ->
+        Mix.raise("Not a readable file: #{path}")
 
       {:error, reason} ->
-        Mix.raise("Could not read #{path}: #{inspect(reason)}")
+        Mix.raise("Could not build the request: #{inspect(reason)}")
     end
   end
 
-  defp run_inline(question, opts) do
-    run_request(String.trim(question), %{}, opts)
-  end
-
-  # -- Request assembly -------------------------------------------------------
-
-  defp run_request(objective, front_matter, opts) do
-    workspace =
-      opts[:workspace] || front_matter_value(front_matter, "workspace") || File.cwd!()
-
-    workspace = Path.expand(workspace)
-
-    unless File.dir?(workspace) do
-      Mix.raise("Workspace is not a directory: #{workspace}")
-    end
-
-    max_tokens = opts[:max_output] || int_value(front_matter_value(front_matter, "max_output"))
-
-    policy =
-      (opts[:policy] || front_matter_value(front_matter, "policy") || "trusted")
-      |> String.to_existing_atom()
-      |> validate_policy()
-
-    request = %Request{
-      objective: objective,
-      workspace_root: workspace,
-      policy: policy,
-      max_tokens: max_tokens,
-      # One-shot run: no conversation history, nothing recorded.
-      conversation_id: nil,
-      open_buffers: [],
-      related_files: nil,
-      related_overrides: %{}
-    }
-
-    Mix.shell().info("Workspace: #{workspace}")
-
-    Mix.shell().info(
-      "Policy: #{policy}  (llama-server boots on demand; first run loads the model)"
-    )
-
+  defp dispatch(request) do
     case Llm.Agent.Runner.run(request) do
       {:ok, %{response: response}} ->
         print_response(response)
 
       {:error, reason} ->
-        Mix.shell().error("Agent run failed: #{inspect(reason)}")
-        exit({:shutdown, 1})
-    end
-
-    unless opts[:keep_warm] do
-      case Application.stop(:llm) do
-        :ok ->
-          Mix.shell().info("llm application stopped (llama-server freed).")
-
-        {:error, {:not_started, :llm}} ->
-          :ok
-
-        {:error, reason} ->
-          Mix.shell().error("Shutdown failed: #{inspect(reason)}")
-      end
+        # No exit code: the `after` block still has to stop llama-server, and
+        # exiting here used to skip it and leave the model resident.
+        Mix.shell().error("\nAgent run failed: #{inspect(reason)}\n")
     end
   end
 
-  defp validate_policy(p) when p in [:read_only, :guarded, :trusted], do: p
+  defp announce(request, opts) do
+    Mix.shell().info("Workspace: #{request.workspace_root}")
 
-  defp validate_policy(p) do
-    Mix.raise("Unknown policy #{inspect(p)} — use read_only, guarded or trusted")
+    if request.selected_file, do: Mix.shell().info("Selected file: #{request.selected_file}")
+
+    case request.git_status do
+      %{branch: branch, dirty_files: dirty} ->
+        Mix.shell().info("Git: #{branch} (#{length(dirty)} changed)")
+
+      _none ->
+        :ok
+    end
+
+    if request.related_files not in [nil, []] do
+      Mix.shell().info("Related files: #{length(request.related_files)}")
+    end
+
+    Mix.shell().info(
+      "Policy: #{request.policy}  (llama-server starts on the first request" <>
+        if(opts[:keep_warm], do: " and is left running)", else: " and stops when this run ends)")
+    )
+  end
+
+  defp files(opts, front_matter) do
+    flag_files = for {:file, path} <- opts, do: path
+
+    front_matter_files =
+      front_matter
+      |> front_matter_value("files")
+      |> case do
+        nil -> []
+        value -> value |> String.split(",") |> Enum.map(&String.trim/1)
+      end
+
+    Enum.reject(flag_files ++ front_matter_files, &(&1 == ""))
+  end
+
+  defp policy(opts, front_matter) do
+    (opts[:policy] || front_matter_value(front_matter, "policy") || "trusted")
+    |> cast_policy()
+  end
+
+  defp cast_policy(value) when value in ["read_only", "guarded", "trusted"],
+    do: String.to_existing_atom(value)
+
+  defp cast_policy(value) do
+    Mix.raise("Unknown policy #{inspect(value)} — use read_only, guarded or trusted")
+  end
+
+  # -- Shutdown ----------------------------------------------------------------
+
+  defp stop_llm do
+    case Application.stop(:llm) do
+      :ok ->
+        Mix.shell().info("llm application stopped (llama-server freed).")
+
+      {:error, {:not_started, :llm}} ->
+        :ok
+
+      {:error, reason} ->
+        Mix.shell().error("Shutdown failed: #{inspect(reason)}")
+    end
   end
 
   # -- Prompt file parsing ----------------------------------------------------
@@ -162,7 +272,7 @@ defmodule Mix.Tasks.Bonsai.Run do
       [_empty_or_body, front_matter, body] when is_binary(front_matter) ->
         {parse_front_matter(front_matter), String.trim_leading(body)}
 
-      _ ->
+      _no_front_matter ->
         {%{}, String.trim_leading(content)}
     end
   end
@@ -175,7 +285,7 @@ defmodule Mix.Tasks.Bonsai.Run do
     |> Enum.reduce(%{}, fn line, acc ->
       case String.split(String.trim(line), ":", parts: 2) do
         [key, value] -> Map.put(acc, String.trim(key), String.trim(value))
-        _ -> acc
+        _not_a_pair -> acc
       end
     end)
   end
@@ -190,6 +300,13 @@ defmodule Mix.Tasks.Bonsai.Run do
     end
   end
 
+  defp report_invalid([]), do: :ok
+
+  defp report_invalid(invalid) do
+    names = Enum.map_join(invalid, ", ", fn {name, _value} -> name end)
+    Mix.shell().error("Ignoring unknown options: #{names}")
+  end
+
   defp front_matter_value(front_matter, key), do: Map.get(front_matter, key)
 
   defp int_value(nil), do: nil
@@ -197,7 +314,7 @@ defmodule Mix.Tasks.Bonsai.Run do
   defp int_value(value) do
     case Integer.parse(value) do
       {n, ""} -> n
-      _ -> Mix.raise("max_output must be an integer, got: #{inspect(value)}")
+      _not_an_integer -> Mix.raise("max_output must be an integer, got: #{inspect(value)}")
     end
   end
 
@@ -209,7 +326,8 @@ defmodule Mix.Tasks.Bonsai.Run do
     objective = Map.get(sections, "objective", "")
 
     appendix =
-      Enum.map_join(["relevant files", "constraints"], "\n\n", fn name ->
+      ["relevant files", "constraints"]
+      |> Enum.map_join("\n\n", fn name ->
         case Map.get(sections, name) do
           nil -> nil
           text -> "## #{String.capitalize(name)}\n#{String.trim(text)}"
@@ -240,6 +358,10 @@ defmodule Mix.Tasks.Bonsai.Run do
 
   defp section_key(title) do
     title |> String.trim() |> String.downcase()
+  end
+
+  defp usage do
+    "Usage: mix bonsai.run <prompt.md> | mix bonsai.run --question \"...\""
   end
 
   # -- Output -----------------------------------------------------------------

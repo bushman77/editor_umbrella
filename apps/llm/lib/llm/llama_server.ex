@@ -38,6 +38,7 @@ defmodule Llm.LlamaServer do
   @default_tcp_connect_timeout_ms 1_000
 
   @default_stop_wait_ms 15_000
+  @default_kill_wait_ms 5_000
 
   defstruct port: nil,
             started_by_app?: false,
@@ -137,10 +138,33 @@ defmodule Llm.LlamaServer do
   # ---------------------------------------------------------------------------
 
   @impl true
-  def init(_opts) do
+  def init(opts) do
     # Lets terminate/2 stop the llama-server we started on shutdown.
     Process.flag(:trap_exit, true)
-    {:ok, %__MODULE__{}, {:continue, :ensure_started}}
+
+    # Lazy by default: starting the :llm application must not load a model.
+    # `Llm.ensure_backend_ready/0` runs at the top of every chat/2 and
+    # tool_chat/2, so the first real request starts the server -- which is
+    # what makes "one model per call" possible for the Mix tasks. Booting
+    # eagerly also meant `mix bonsai.stop` loaded a model in order to stop
+    # one, `mix bonsai.eval --arm retrieval` loaded a model its own docs say
+    # it does not need, and `mix test` loaded one too. Worse for the tasks:
+    # the model began loading at app.start, before argv had been parsed, so
+    # --model could never take effect.
+    #
+    # `eager_start: true` (or `config :llm, eager_start: true`) restores the
+    # old behaviour for anyone who wants the model warm before the first
+    # request lands.
+    if eager_start?(opts) do
+      {:ok, %__MODULE__{}, {:continue, :ensure_started}}
+    else
+      {:ok, %__MODULE__{}}
+    end
+  end
+
+  defp eager_start?(opts) do
+    Keyword.get(opts, :eager_start) ||
+      Application.get_env(:llm, :eager_start, false)
   end
 
   @impl true
@@ -290,13 +314,15 @@ defmodule Llm.LlamaServer do
   # Kills the OS process behind our port and waits for the TCP port to free
   # up, so the next start does not just reconnect to the old model.
   defp stop_owned(%{port: port, started_by_app?: true} = state) when is_port(port) do
-    case Port.info(port, :os_pid) do
-      {:os_pid, os_pid} ->
-        System.cmd("kill", ["-TERM", Integer.to_string(os_pid)], stderr_to_stdout: true)
+    os_pid =
+      case Port.info(port, :os_pid) do
+        {:os_pid, os_pid} ->
+          signal(os_pid, "TERM")
+          os_pid
 
-      nil ->
-        :ok
-    end
+        nil ->
+          nil
+      end
 
     try do
       Port.close(port)
@@ -304,11 +330,30 @@ defmodule Llm.LlamaServer do
       ArgumentError -> :ok
     end
 
-    wait_until_stopped(System.monotonic_time(:millisecond) + @default_stop_wait_ms)
+    # SIGTERM alone is not enough for a model that is still mapping weights:
+    # it can sit unresponsive past the deadline and outlive the task that
+    # asked it to stop, holding VRAM. Escalate rather than warn and move on.
+    case wait_until_stopped(System.monotonic_time(:millisecond) + @default_stop_wait_ms) do
+      :ok ->
+        :ok
+
+      :timeout ->
+        Logger.warning(
+          "llama-server ignored SIGTERM after #{@default_stop_wait_ms}ms, sending SIGKILL"
+        )
+
+        if os_pid, do: signal(os_pid, "KILL")
+        wait_until_stopped(System.monotonic_time(:millisecond) + @default_kill_wait_ms)
+    end
+
     %{state | port: nil, started_by_app?: false}
   end
 
   defp stop_owned(state), do: state
+
+  defp signal(os_pid, name) do
+    System.cmd("kill", ["-" <> name, Integer.to_string(os_pid)], stderr_to_stdout: true)
+  end
 
   defp wait_until_stopped(deadline_ms) do
     cond do
@@ -316,8 +361,7 @@ defmodule Llm.LlamaServer do
         :ok
 
       System.monotonic_time(:millisecond) >= deadline_ms ->
-        Logger.warning("llama-server still accepting connections after stop request")
-        :ok
+        :timeout
 
       true ->
         Process.sleep(250)

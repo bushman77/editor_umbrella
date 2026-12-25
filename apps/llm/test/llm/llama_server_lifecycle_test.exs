@@ -40,7 +40,7 @@ defmodule Llm.LlamaServerLifecycleTest do
   end
 
   test "a missing executable is reported in status instead of crashing", %{dir: dir} do
-    pid = start_supervised!({Llm.LlamaServer, name: :lifecycle_missing_exe})
+    pid = start_supervised!({Llm.LlamaServer, name: :lifecycle_missing_exe, eager_start: true})
 
     status = GenServer.call(pid, :status)
 
@@ -55,7 +55,7 @@ defmodule Llm.LlamaServerLifecycleTest do
     File.write!(executable, "#!/bin/sh\nexit 0\n")
     File.chmod!(executable, 0o755)
 
-    pid = start_supervised!({Llm.LlamaServer, name: :lifecycle_missing_model})
+    pid = start_supervised!({Llm.LlamaServer, name: :lifecycle_missing_model, eager_start: true})
     model = Path.join(dir, "missing.gguf")
 
     assert GenServer.call(pid, :status).error == {:model_not_found, model}
@@ -77,13 +77,30 @@ defmodule Llm.LlamaServerLifecycleTest do
 
     File.chmod!(executable, 0o755)
 
-    start_supervised!({Llm.LlamaServer, name: :lifecycle_bundled})
+    start_supervised!({Llm.LlamaServer, name: :lifecycle_bundled, eager_start: true})
     path = Path.join(dir, "libs")
     for _ <- 1..100, not File.exists?(path), do: Process.sleep(10)
 
     expected = if original in [nil, ""], do: dir, else: dir <> ":" <> original
     assert File.read!(path) == expected
     assert System.get_env("LD_LIBRARY_PATH") == original
+  end
+
+  test "init does not start a server unless asked", %{dir: dir} do
+    executable = Path.join(dir, "llama-server")
+    File.write!(executable, "#!/bin/sh\nexit 0\n")
+    File.chmod!(executable, 0o755)
+
+    pid = start_supervised!({Llm.LlamaServer, name: :lifecycle_lazy})
+
+    status = GenServer.call(pid, :status)
+
+    # Nothing was attempted, so there is nothing to report either way: a
+    # model loads on the first request (Llm.ensure_backend_ready/0), not at
+    # application start.
+    assert status.error == nil
+    refute status.started_by_app?
+    refute status.ready?
   end
 
   test "status names the active profile and model" do

@@ -50,21 +50,16 @@ defmodule Editor.Workspaces.Git do
     end
   end
 
-  @spec status(project()) :: {:ok, map()} | {:error, term()}
+  @doc """
+  Branch, dirty flag and changed files for the project's working copy.
+
+  Reading status moved to `Llm.Git`, so the prompt's git section is built the
+  same way whether the request comes from the editor or a Mix task. Cloning,
+  pulling and the rest stay here: `Llm.Git` is read-only.
+  """
+  @spec status(project()) :: {:ok, Llm.Git.status()} | {:error, term()}
   def status(project) do
-    with {:ok, branch_out, 0} <-
-           run_git(["rev-parse", "--abbrev-ref", "HEAD"], cwd: project.local_path),
-         {:ok, dirty_out, 0} <- run_git(["status", "--porcelain"], cwd: project.local_path) do
-      {:ok,
-       %{
-         branch: String.trim(branch_out),
-         dirty?: String.trim(dirty_out) != "",
-         dirty_files: parse_dirty_files(dirty_out)
-       }}
-    else
-      {:ok, output, status} -> {:error, {:git_error, status, String.trim(output)}}
-      {:error, reason} -> {:error, reason}
-    end
+    Llm.Git.status(project.local_path, timeout: @default_timeout)
   end
 
   @spec cloned?(project()) :: boolean()
@@ -99,19 +94,5 @@ defmodule Editor.Workspaces.Git do
       {:ok, _} -> true
       {:error, _} -> false
     end
-  end
-
-  defp parse_dirty_files(output) do
-    output
-    |> String.split("\n", trim: true)
-    |> Enum.map(fn line ->
-      case line do
-        <<status::binary-size(2), " ", path::binary>> ->
-          %{status: String.trim(status), path: path}
-
-        path ->
-          %{status: "??", path: path}
-      end
-    end)
   end
 end
