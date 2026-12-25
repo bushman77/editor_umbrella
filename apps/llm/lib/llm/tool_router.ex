@@ -41,37 +41,79 @@ defmodule Llm.ToolRouter do
   # code generation, not execution.
   @mix_task_prefixes ~w(phx.gen. ecto.gen.)
 
+  # Richest first. Each level is {name, sentences kept or nil for all, which
+  # property descriptions to keep}. :full is the schemas exactly as written.
+  @schema_levels [
+    {:full, nil, :all},
+    {:rich, 3, :required},
+    {:lean, 2, :none},
+    {:minimal, 1, :none}
+  ]
+
   @doc """
-  The same tools with their schemas compacted: property descriptions dropped
-  and each tool description cut to its first sentence.
+  The richest form of `tools` whose schemas still fit `budget`.
 
-  On a small window the raw schemas are most of the prompt -- on an 8K profile
-  they are 4793 of 5888 tokens, against 2296 compacted. Dropping a tool's
-  description outright sends the model back to paging whole files, because the
-  description is what makes it pick the right tool; the first sentence carries
-  that choice and the rest is detail it can do without when there is no room.
+  Compaction used to be all or nothing, which starved windows that had room
+  to spare: a 16K profile was stripped exactly as hard as an 8K one while
+  leaving ten thousand tokens unused, so detail the model needed -- that
+  `mix_run new` scaffolds an umbrella child, what shape `args` takes -- was
+  thrown away for nothing.
 
-  `Llm.Agent.Runner` sends this form whenever `Llm.Budget.schemas_crowd?/2`
-  says the schemas crowd the window, so anything pricing what is actually sent
-  must price this, not `tools/0`.
+  Levels descend from the schemas as written, through three then two
+  sentences, to one sentence with no property descriptions. The first level
+  satisfying `Llm.Budget.schemas_crowd?/2` wins; if none does, the smallest
+  is used, because a crowded window still needs tools.
   """
-  @spec compact_schemas([map()]) :: [map()]
-  def compact_schemas(tools) when is_list(tools) do
-    Enum.map(tools, fn tool ->
-      tool
-      |> update_in([:function, :parameters, :properties], fn properties ->
-        Map.new(properties, fn {key, schema} -> {key, Map.delete(schema, :description)} end)
-      end)
-      |> update_in([:function, :description], &first_sentence/1)
+  @spec fit_schemas([map()], pos_integer()) :: [map()]
+  def fit_schemas(tools, budget) when is_list(tools) and is_integer(budget) do
+    Enum.find_value(@schema_levels, compact_schemas(tools), fn {_name, sentences, properties} ->
+      candidate = apply_level(tools, sentences, properties)
+
+      if not Llm.Budget.schemas_crowd?(candidate, budget), do: candidate
     end)
   end
 
-  defp first_sentence(nil), do: nil
+  @doc """
+  The smallest form: one sentence per tool, no property descriptions.
 
-  defp first_sentence(description) when is_binary(description) do
-    case String.split(description, ". ", parts: 2) do
-      [sentence, _rest] -> sentence <> "."
-      [whole] -> whole
+  Used when an image is in the request, where the picture itself takes the
+  room this would otherwise price.
+  """
+  @spec compact_schemas([map()]) :: [map()]
+  def compact_schemas(tools) when is_list(tools), do: apply_level(tools, 1, :none)
+
+  defp apply_level(tools, _sentences = nil, :all), do: tools
+
+  defp apply_level(tools, sentences, properties) do
+    Enum.map(tools, fn tool ->
+      required = get_in(tool, [:function, :parameters, :required]) || []
+
+      tool
+      |> update_in([:function, :parameters, :properties], fn props ->
+        Map.new(props, fn {key, schema} ->
+          {key, property_schema(schema, to_string(key) in required, properties)}
+        end)
+      end)
+      |> update_in([:function, :description], &first_sentences(&1, sentences))
+    end)
+  end
+
+  defp property_schema(schema, _required?, :all), do: schema
+  defp property_schema(schema, true, :required), do: schema
+  defp property_schema(schema, _required?, _mode), do: Map.delete(schema, :description)
+
+  defp first_sentences(nil, _count), do: nil
+  defp first_sentences(description, nil), do: description
+
+  # A tool's description is what makes the model pick the right tool, so the
+  # cut keeps whole sentences from the front rather than slicing mid-thought.
+  defp first_sentences(description, count) when is_binary(description) do
+    case String.split(description, ". ") do
+      parts when length(parts) <= count ->
+        description
+
+      parts ->
+        parts |> Enum.take(count) |> Enum.join(". ") |> Kernel.<>(".")
     end
   end
 
@@ -206,7 +248,7 @@ defmodule Llm.ToolRouter do
         function: %{
           name: "editor_git_diff",
           description:
-            "Shows git diffs. With no mode it shows only UNCOMMITTED changes (working tree vs HEAD). To see what a past commit changed, use mode 'commit' with a hash from editor_git_log. Optional path limits to a specific file or directory. Long diffs are paged: resume with start_line set to next_line until a page reports complete.",
+            "Shows git diffs -- with no mode, only UNCOMMITTED changes (working tree vs HEAD). To see what a past commit changed, use mode 'commit' with a hash from editor_git_log. Optional path limits to a specific file or directory. Long diffs are paged: resume with start_line set to next_line until a page reports complete.",
           parameters: %{
             type: "object",
             properties: %{
@@ -564,7 +606,7 @@ defmodule Llm.ToolRouter do
         function: %{
           name: "mix_run",
           description:
-            "Runs a mix task in the workspace. Use this to scaffold (new), format code (format), or run the project's own gate (precommit). In an umbrella, `new` with a path under apps/ generates a correctly wired child app -- always prefer it over writing mix.exs by hand.",
+            "Runs a mix task: `new` to scaffold a new app (in an umbrella, task \"new\" with args [\"apps/my_app\", \"--sup\"] creates a correctly wired child), `format` to format code you wrote, `precommit` to check it. Never hand-write a child app's mix.exs: an umbrella child needs build_path, config_path, deps_path and lockfile pointing at ../.., and `new` sets them for you. Run `format` before you finish.",
           parameters: %{
             type: "object",
             properties: %{

@@ -370,15 +370,13 @@ defmodule Llm.Agent.Runner do
       |> Enum.reject(&echo_hello_world?/1)
       |> apply_policy(request.policy)
 
-    if is_binary(request.image) or schemas_crowd_budget?(tools, max_tokens) do
+    budget = Llm.Budget.context_budget(max_tokens: max_tokens)
+
+    if is_binary(request.image) do
       Llm.ToolRouter.compact_schemas(tools)
     else
-      tools
+      Llm.ToolRouter.fit_schemas(tools, budget)
     end
-  end
-
-  defp schemas_crowd_budget?(tools, max_tokens) do
-    Llm.Budget.schemas_crowd?(tools, Llm.Budget.context_budget(max_tokens: max_tokens))
   end
 
   defp apply_policy(tools, :read_only) do

@@ -110,10 +110,7 @@ defmodule Llm.BudgetTest do
             {49_152, 16_384}
           ] do
         budget = Budget.context_budget(context_size: context, max_tokens: output)
-        raw = Llm.ToolRouter.tools()
-
-        tools =
-          if Budget.schemas_crowd?(raw, budget), do: ToolRouter.compact_schemas(raw), else: raw
+        tools = ToolRouter.fit_schemas(ToolRouter.tools(), budget)
 
         opts = [context_size: context, max_tokens: output, tools: tools]
         remaining = budget - Budget.tools_tokens(tools)

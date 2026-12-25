@@ -203,6 +203,65 @@ defmodule Llm.ToolRouterFilesystemTest do
     end
   end
 
+  describe "fit_schemas/2" do
+    test "a roomy window keeps the schemas as written" do
+      tools = ToolRouter.tools()
+      budget = Llm.Budget.context_budget(context_size: 49_152, max_tokens: 16_384)
+
+      assert ToolRouter.fit_schemas(tools, budget) == tools
+    end
+
+    test "a tight window sheds detail rather than tools" do
+      tools = ToolRouter.tools()
+      budget = Llm.Budget.context_budget(context_size: 8_192, max_tokens: 2_048)
+
+      fitted = ToolRouter.fit_schemas(tools, budget)
+
+      assert length(fitted) == length(tools), "tools are never dropped, only their detail"
+      assert Llm.Budget.tools_tokens(fitted) < Llm.Budget.tools_tokens(tools)
+      assert budget - Llm.Budget.tools_tokens(fitted) > div(budget, 3)
+    end
+
+    test "a roomier window keeps at least as much as a tighter one" do
+      tools = ToolRouter.tools()
+
+      sizes =
+        for {ctx, out} <- [{8_192, 2_048}, {16_384, 3_072}, {49_152, 16_384}] do
+          budget = Llm.Budget.context_budget(context_size: ctx, max_tokens: out)
+          Llm.Budget.tools_tokens(ToolRouter.fit_schemas(tools, budget))
+        end
+
+      assert sizes == Enum.sort(sizes),
+             "expected non-decreasing detail with window size, got #{inspect(sizes)}"
+    end
+
+    test "every tool still says what it is for at the smallest level" do
+      for tool <- ToolRouter.compact_schemas(ToolRouter.tools()) do
+        description = get_in(tool, [:function, :description])
+
+        assert is_binary(description) and String.length(description) > 20,
+               "#{get_in(tool, [:function, :name])} loses its purpose when compacted"
+      end
+    end
+
+    test "mix_run keeps the scaffolding instruction at every level" do
+      # The reason this is pinned: the instruction lived in sentence two, and
+      # every profile that compacts cut it, so the model never learned that
+      # `new` scaffolds an umbrella child.
+      for budget <- [5_888, 12_985, 31_785] do
+        mix_run =
+          ToolRouter.tools()
+          |> ToolRouter.fit_schemas(budget)
+          |> Enum.find(&(get_in(&1, [:function, :name]) == "mix_run"))
+
+        description = get_in(mix_run, [:function, :description])
+
+        assert description =~ "new", "budget #{budget} lost the scaffolding instruction"
+        assert description =~ "umbrella", "budget #{budget} lost the umbrella guidance"
+      end
+    end
+  end
+
   describe "mix_run guards" do
     test "refuses a task that is not on the allowlist", %{project: project} do
       for task <- ["cmd", "run", "do", "hex.publish", "archive.install"] do
