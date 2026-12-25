@@ -77,7 +77,7 @@ defmodule Llm.Agent.Runner do
     max_tokens =
       request.max_tokens || Application.get_env(:llm, :max_tokens, @tool_chat_max_tokens)
 
-    system_message = system_message(root, request.image)
+    system_message = system_message(root, request.image, can_mutate?(request.policy))
 
     git_context = git_context_section(request.git_status)
     related_context = request.related_context || ""
@@ -164,7 +164,26 @@ defmodule Llm.Agent.Runner do
     end
   end
 
-  defp system_message(root, image) do
+  defp can_mutate?(:read_only), do: false
+  defp can_mutate?(_policy), do: true
+
+  # Only when the tools to change code are actually offered: on a :read_only
+  # run these rules describe tools the model does not have, which is what
+  # makes it invent a call and then explain a failure it never had.
+  defp change_rules(false), do: ""
+
+  defp change_rules(true) do
+    """
+    === CHANGING CODE ===
+    - After changing code, run mix_test. Compiling is NOT enough: mix_compile does not compile test files, so a change that breaks a test still compiles cleanly.
+    - Renaming a function or changing its arity breaks its callers. Call editor_find_references first and update every caller, including tests. `mix new` generates a test for each module it scaffolds, so a scaffolded function already has one.
+    - Run mix_run with task "format" before you finish.
+    - Report the files you changed and what the test run said. If tests fail, say so and say which; never report success on a red suite.
+
+    """
+  end
+
+  defp system_message(root, image, can_mutate?) do
     base = """
     You are a local editor assistant. You MUST follow these rules exactly.
 
@@ -222,7 +241,7 @@ defmodule Llm.Agent.Runner do
     - Be concise. Cite verified file paths and line numbers when relevant.
     - Answer once, then stop. Do not add a "Final Answer" restatement, a summary of the answer, a list of rules you followed, or check marks.
 
-    === CONVERSATION HISTORY ===
+    #{change_rules(can_mutate?)}=== CONVERSATION HISTORY ===
     Earlier questions and your earlier answers from this conversation come before the current request.
     - Use them to resolve references such as "that", "it", "the function you mentioned" or "do the same for X".
     - Code in your earlier answers may be wrong or out of date. Re-read the file with editor_read_file before relying on it or patching it.
