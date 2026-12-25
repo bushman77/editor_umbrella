@@ -300,6 +300,35 @@ defmodule Llm.ToolRouterSymbolTest do
       refute result.source_omitted
     end
 
+    test "past the cap the source is dropped and says how to narrow", %{root: root} do
+      StubIndex.put_references(
+        for line <- 1..41 do
+          reference(%{from_module: "Caller#{line}", path: "lib/sample.ex", line: line})
+        end
+      )
+
+      assert {:ok, result} =
+               ToolRouter.call("editor_find_references", %{"root" => root, "module" => "Sample"})
+
+      assert result.count == 41
+      assert result.source_omitted =~ "narrow with function, arity or kind"
+      refute Enum.any?(result.references, &Map.has_key?(&1, :source))
+    end
+
+    test "at the cap the source is still included", %{root: root} do
+      StubIndex.put_references(
+        for line <- 1..40 do
+          reference(%{from_module: "Caller#{line}", path: "lib/sample.ex", line: line})
+        end
+      )
+
+      assert {:ok, result} =
+               ToolRouter.call("editor_find_references", %{"root" => root, "module" => "Sample"})
+
+      refute result.source_omitted
+      assert Enum.any?(result.references, &Map.has_key?(&1, :source))
+    end
+
     test "include_source false leaves the source out", %{root: root} do
       StubIndex.put_references([
         reference(%{from_module: "Sample", path: "lib/sample.ex", line: 7})

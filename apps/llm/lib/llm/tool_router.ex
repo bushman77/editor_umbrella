@@ -19,6 +19,11 @@ defmodule Llm.ToolRouter do
 
   @default_max_read_bytes 200_000
 
+  # Must be defined above its use: an attribute read before it is set is
+  # nil, and `length(hits) <= nil` is always true under Elixir's term
+  # ordering (numbers sort before atoms), so the cap silently did nothing.
+  @max_source_references 40
+
   # One page of git text output. Page.encode may page it smaller still.
   @git_page_max_bytes 20_000
 
@@ -1010,8 +1015,6 @@ defmodule Llm.ToolRouter do
       {:error, reason} -> {:error, index_error(reason)}
     end
   end
-
-  @max_source_references 40
 
   # Dense on purpose: these results are read inside a tool-loop budget, so
   # "path:line" beats two fields and "Mod.fun" beats two more.
