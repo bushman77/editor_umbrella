@@ -92,12 +92,12 @@ defmodule Llm.Agent.Runner do
         Llm.Budget.prompt_char_budget(max_tokens: max_tokens)
       end
 
-    # related_context is deliberately NOT fixed: see
-    # Llm.Budget.first_request_allocation/3 for why discovered files must not
-    # crowd out the file the user named.
+    # related_context and memory_context are deliberately NOT fixed: see
+    # Llm.Budget.first_request_allocation/3 for why what a heuristic found
+    # must not crowd out the file the user named.
     fixed_chars =
       Enum.sum_by(
-        [system_message, git_context, memory_context, intent, request.objective],
+        [system_message, git_context, intent, request.objective],
         &String.length/1
       ) +
         @section_header_chars
@@ -107,12 +107,14 @@ defmodule Llm.Agent.Runner do
         history: Llm.ConversationHistory.char_count(history),
         buffers: open_buffers_wanted_chars(open_buffers),
         related: String.length(related_context),
+        memory: String.length(memory_context),
         snippets: div(prompt_chars, 3)
       )
 
     history = Llm.ConversationHistory.prompt_messages(history, max_chars: allocation[:history])
     buffer_context = editor_buffer_context(open_buffers, allocation[:buffers]) || ""
     related_context = Llm.Budget.truncate(related_context, max(allocation[:related], 1))
+    memory_context = Llm.Budget.truncate(memory_context, max(allocation[:memory], 1))
 
     user_message = """
     Current workspace root: #{root}
@@ -189,28 +191,12 @@ defmodule Llm.Agent.Runner do
     For any list/search operation, use root = "#{root}" and path = "." if none is specified.
 
     === PROJECT INDEX (PREFER THESE) ===
-    The project index answers questions about structure without reading files.
-    It is exhaustive where a text search is not, and one lookup replaces many
-    file reads. For any question that names a module or a function, start here.
-
-    - editor_find_references: everything that refers to a module or function,
-      with file and line. This is the ONLY correct way to answer "who calls
-      this", "what uses this" or "what would break if I change this". Never
-      answer those by searching text or reading files: a search finds the
-      string, not the callers, and cannot tell you it found them all.
-    - editor_find_symbol: where something is defined and what its contract is
-      (module, arity, kind, @spec, line range), without opening the file.
-      Give a name alone to find every module defining it; give a module alone
-      to list what it defines.
-    - editor_read_symbol: one function's body, found through the index. Use
-      this rather than editor_read_file whenever you know the module and
-      function name.
-
-    Use editor_read_file only for a file you have no symbol for, for code
-    outside a function, or when you need lines around a symbol you already
-    located. Do NOT page through a file hunting for a function you could have
-    looked up by name. If an index tool reports index_unavailable or
-    not_indexed, then fall back to editor_search_workspace.
+    When a question names a module or function, start with editor_find_references,
+    editor_find_symbol or editor_read_symbol: they answer from the index, are
+    exhaustive, and one lookup replaces many file reads. Use editor_read_file
+    only for code you have no symbol for, or for lines around a symbol you
+    already located -- never to hunt for a function by paging. If an index tool
+    reports index_unavailable or not_indexed, fall back to editor_search_workspace.
 
     === TOOL USE RULES ===
     - Use only the provided editor tools.
@@ -374,12 +360,27 @@ defmodule Llm.Agent.Runner do
 
     if is_binary(request.image) or schemas_crowd_budget?(tools, max_tokens) do
       Enum.map(tools, fn tool ->
-        update_in(tool, [:function, :parameters, :properties], fn properties ->
+        tool
+        |> update_in([:function, :parameters, :properties], fn properties ->
           Map.new(properties, fn {key, schema} -> {key, Map.delete(schema, :description)} end)
         end)
+        |> update_in([:function, :description], &first_sentence/1)
       end)
     else
       tools
+    end
+  end
+
+  # On a window where the schemas are most of the budget, a tool's description
+  # is still what makes the model pick the right tool -- dropping it outright
+  # sends it back to paging files. Its first sentence carries the choice; the
+  # rest is detail the model can do without when there is no room for it.
+  defp first_sentence(nil), do: nil
+
+  defp first_sentence(description) when is_binary(description) do
+    case String.split(description, ". ", parts: 2) do
+      [sentence, _rest] -> sentence <> "."
+      [whole] -> whole
     end
   end
 

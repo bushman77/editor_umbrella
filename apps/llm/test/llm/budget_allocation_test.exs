@@ -20,7 +20,7 @@ defmodule Llm.BudgetAllocationTest do
       available = div(20_000 * 3, 5) - 2_000
 
       # Related is held to its weighted share however much it asks for.
-      assert allocation[:related] == floor(available * 0.18)
+      assert allocation[:related] == floor(available * 0.16)
 
       # Buffers get their own share plus whatever history and snippets did not
       # want, since allocate/2 hands leftover room to the parts still asking

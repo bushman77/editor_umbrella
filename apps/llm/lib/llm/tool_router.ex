@@ -270,7 +270,7 @@ defmodule Llm.ToolRouter do
         function: %{
           name: "editor_find_symbol",
           description:
-            "Looks functions up in the project index by name, by module, or both, and returns each one's module, arity, kind, visibility, @spec, file and line range WITHOUT reading a file. Use this FIRST for anything spanning several files - where something is defined, what its contract is, which modules define a name - instead of guessing paths or searching text. Pass module alone to list everything that module defines. Then read one body with editor_read_symbol.",
+            "Finds where a function is defined and what its contract is - module, arity, kind, @spec, file, line range - without reading a file. Use first for anything spanning files. Module alone lists what it defines.",
           parameters: %{
             type: "object",
             properties: %{
@@ -308,7 +308,7 @@ defmodule Llm.ToolRouter do
         function: %{
           name: "editor_find_references",
           description:
-            "Lists everything in the project that refers to a module or function - calls, captures, aliases, imports, requires, uses, behaviours and delegates - each with the module and function it sits in, its file:line, and by default the line of code itself. This is how you answer 'who calls X', 'what uses X' or 'what would break if I change X', and the source lines usually answer HOW each caller calls it, so you do not need to open the files afterwards. It reads the index, not the files, so it is exhaustive where a text search is not: never grep for callers when you can ask for them.",
+            "Answers 'who calls X', 'what uses X', 'what breaks if I change X' - exhaustively, from the index, with each caller's file:line and the line of code itself. Never search text for callers. Covers calls, captures, aliases, imports, behaviours and delegates.",
           parameters: %{
             type: "object",
             properties: %{
@@ -351,7 +351,7 @@ defmodule Llm.ToolRouter do
         function: %{
           name: "editor_read_symbol",
           description:
-            "Reads one function's source, found through the project index rather than by line number. Prefer this to editor_read_file when you know which function you want: it returns that function alone, from whichever file defines it, instead of paging a file from the top. If several functions match, it returns the candidates so you can repeat the call with an arity.",
+            "Reads one function's body, located by module and name instead of line number. Prefer over editor_read_file when you know the function. Ambiguous names return candidates to pick an arity from.",
           parameters: %{
             type: "object",
             properties: %{

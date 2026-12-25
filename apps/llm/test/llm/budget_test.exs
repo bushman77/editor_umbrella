@@ -211,14 +211,23 @@ defmodule Llm.BudgetTest do
   end
 
   describe "first_request_allocation/3" do
-    test "keeps two fifths free for tool rounds and splits the rest 12/45/18/25" do
-      # 126_168 * 3/5 = 75_700, minus 5_700 fixed = 70_000 to share.
+    test "keeps two fifths free for tool rounds and splits the rest 10/42/16/10/22" do
+      # 126_168 * 3/5 = 75_700, minus 5_700 fixed = 70_000 to share. Every part
+      # wants at least its share here, so nothing is redistributed and the
+      # weights show through directly.
       assert Budget.first_request_allocation(126_168, 5_700,
                history: 12_000,
                buffers: 48_000,
                related: 20_000,
+               memory: 8_000,
                snippets: 42_056
-             ) == [history: 8_400, buffers: 31_500, related: 12_600, snippets: 17_500]
+             ) == [
+               history: 7_000,
+               buffers: 29_400,
+               related: 11_200,
+               memory: 7_000,
+               snippets: 15_400
+             ]
     end
 
     test "room a part does not need goes to the others" do
@@ -227,7 +236,7 @@ defmodule Llm.BudgetTest do
                buffers: 0,
                related: 0,
                snippets: 42_056
-             ) == [history: 0, buffers: 0, related: 0, snippets: 42_056]
+             ) == [history: 0, buffers: 0, related: 0, memory: 0, snippets: 42_056]
     end
 
     test "fixed parts larger than the room leave nothing to share" do
@@ -236,7 +245,7 @@ defmodule Llm.BudgetTest do
                buffers: 1_000,
                related: 1_000,
                snippets: 1_000
-             ) == [history: 0, buffers: 0, related: 0, snippets: 0]
+             ) == [history: 0, buffers: 0, related: 0, memory: 0, snippets: 0]
     end
   end
 
