@@ -27,9 +27,14 @@ defmodule Llm.Agent.Runner do
   @mutation_tool_names [
     "editor_write_file",
     "editor_patch_file",
+    "editor_delete_path",
+    "editor_move_path",
+    "editor_create_directory",
+    "editor_index_project",
     "mix_compile",
     "mix_test",
-    "mix_deps_get"
+    "mix_deps_get",
+    "mix_run"
   ]
 
   @tool_required_phrases [
@@ -366,35 +371,14 @@ defmodule Llm.Agent.Runner do
       |> apply_policy(request.policy)
 
     if is_binary(request.image) or schemas_crowd_budget?(tools, max_tokens) do
-      Enum.map(tools, fn tool ->
-        tool
-        |> update_in([:function, :parameters, :properties], fn properties ->
-          Map.new(properties, fn {key, schema} -> {key, Map.delete(schema, :description)} end)
-        end)
-        |> update_in([:function, :description], &first_sentence/1)
-      end)
+      Llm.ToolRouter.compact_schemas(tools)
     else
       tools
     end
   end
 
-  # On a window where the schemas are most of the budget, a tool's description
-  # is still what makes the model pick the right tool -- dropping it outright
-  # sends it back to paging files. Its first sentence carries the choice; the
-  # rest is detail the model can do without when there is no room for it.
-  defp first_sentence(nil), do: nil
-
-  defp first_sentence(description) when is_binary(description) do
-    case String.split(description, ". ", parts: 2) do
-      [sentence, _rest] -> sentence <> "."
-      [whole] -> whole
-    end
-  end
-
   defp schemas_crowd_budget?(tools, max_tokens) do
-    budget = Llm.Budget.context_budget(max_tokens: max_tokens)
-
-    Llm.Budget.tools_tokens(tools) * 3 > budget
+    Llm.Budget.schemas_crowd?(tools, Llm.Budget.context_budget(max_tokens: max_tokens))
   end
 
   defp apply_policy(tools, :read_only) do

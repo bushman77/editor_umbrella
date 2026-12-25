@@ -46,6 +46,11 @@ defmodule Editor.ProjectIndex do
   @spec index_project(String.t(), keyword()) :: {:ok, map()} | {:error, term()}
   def index_project(root, opts \\ []), do: Indexer.run_full(Path.expand(root), opts)
 
+  @doc "The `Llm.ProjectIndex` port's name for `index_project/2` with defaults."
+  @impl Llm.ProjectIndex
+  @spec build_index(String.t()) :: {:ok, map()} | {:error, term()}
+  def build_index(root), do: index_project(root, [])
+
   @doc """
   Indexes `root` under the editor's supervisor. One run per root at a time;
   progress is broadcast on `topic/1`.

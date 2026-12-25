@@ -118,6 +118,15 @@ defmodule Llm.ProjectIndex do
               arity :: non_neg_integer() | nil
             ) :: {:ok, [reference_hit()]} | error()
 
+  @doc """
+  Builds or rebuilds the index for `root`, in the calling process.
+
+  Named build_index rather than index_project because the adapter already has
+  an index_project/2 with a default argument, which would define a conflicting
+  index_project/1.
+  """
+  @callback build_index(root()) :: {:ok, map()} | error()
+
   @doc "The configured store module, or nil."
   @spec store() :: module() | nil
   def store, do: Application.get_env(:llm, :project_index)
@@ -135,6 +144,9 @@ defmodule Llm.ProjectIndex do
 
   @spec list_functions(root(), String.t()) :: {:ok, [symbol_hit()]} | error()
   def list_functions(root, module), do: call(:list_functions, [root, module])
+
+  @spec build_index(root()) :: {:ok, map()} | error()
+  def build_index(root), do: call(:build_index, [root])
 
   @spec find_references(root(), String.t(), String.t() | nil, non_neg_integer() | nil) ::
           {:ok, [reference_hit()]} | error()

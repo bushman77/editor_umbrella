@@ -27,6 +27,54 @@ defmodule Llm.ToolRouter do
   # One page of git text output. Page.encode may page it smaller still.
   @git_page_max_bytes 20_000
 
+  # mix_run is an allowlist, not a denylist. mix_compile and mix_test already
+  # run project code, so the risk this guards is not containment -- it is
+  # `mix cmd`, `mix run -e` and `mix do`, which turn one tool into a shell.
+  @mix_task_allowlist ~w(
+    new format compile test clean help precommit
+    deps.get deps.compile deps.tree deps.update deps.unlock
+    ecto.create ecto.drop ecto.migrate ecto.rollback ecto.gen.migration ecto.setup
+    phx.routes phx.gen.schema phx.gen.context phx.gen.html phx.gen.json phx.gen.live
+  )
+
+  # Generators are open-ended by nature; everything under these prefixes is
+  # code generation, not execution.
+  @mix_task_prefixes ~w(phx.gen. ecto.gen.)
+
+  @doc """
+  The same tools with their schemas compacted: property descriptions dropped
+  and each tool description cut to its first sentence.
+
+  On a small window the raw schemas are most of the prompt -- on an 8K profile
+  they are 4793 of 5888 tokens, against 2296 compacted. Dropping a tool's
+  description outright sends the model back to paging whole files, because the
+  description is what makes it pick the right tool; the first sentence carries
+  that choice and the rest is detail it can do without when there is no room.
+
+  `Llm.Agent.Runner` sends this form whenever `Llm.Budget.schemas_crowd?/2`
+  says the schemas crowd the window, so anything pricing what is actually sent
+  must price this, not `tools/0`.
+  """
+  @spec compact_schemas([map()]) :: [map()]
+  def compact_schemas(tools) when is_list(tools) do
+    Enum.map(tools, fn tool ->
+      tool
+      |> update_in([:function, :parameters, :properties], fn properties ->
+        Map.new(properties, fn {key, schema} -> {key, Map.delete(schema, :description)} end)
+      end)
+      |> update_in([:function, :description], &first_sentence/1)
+    end)
+  end
+
+  defp first_sentence(nil), do: nil
+
+  defp first_sentence(description) when is_binary(description) do
+    case String.split(description, ". ", parts: 2) do
+      [sentence, _rest] -> sentence <> "."
+      [whole] -> whole
+    end
+  end
+
   @spec tools() :: [map()]
   def tools do
     [
@@ -510,6 +558,107 @@ defmodule Llm.ToolRouter do
             required: ["root", "path", "content"]
           }
         }
+      },
+      %{
+        type: "function",
+        function: %{
+          name: "mix_run",
+          description:
+            "Runs a mix task in the workspace. Use this to scaffold (new), format code (format), or run the project's own gate (precommit). In an umbrella, `new` with a path under apps/ generates a correctly wired child app -- always prefer it over writing mix.exs by hand.",
+          parameters: %{
+            type: "object",
+            properties: %{
+              root: %{type: "string", description: "Absolute workspace root directory."},
+              task: %{
+                type: "string",
+                description:
+                  "Mix task name, e.g. new, format, precommit, deps.compile, clean, phx.gen.live."
+              },
+              args: %{
+                type: "array",
+                items: %{type: "string"},
+                description:
+                  "Arguments for the task, e.g. [\"apps/my_app\", \"--sup\"]. No absolute paths and no \"..\"."
+              },
+              timeout_ms: %{type: "integer", description: "Timeout in ms. Default 120000."}
+            },
+            required: ["root", "task"]
+          }
+        }
+      },
+      %{
+        type: "function",
+        function: %{
+          name: "editor_delete_path",
+          description:
+            "Deletes a file, or a directory when recursive is true. Use it to undo a file you created by mistake.",
+          parameters: %{
+            type: "object",
+            properties: %{
+              root: %{type: "string", description: "Absolute workspace root directory."},
+              path: %{type: "string", description: "Path to delete, relative to the root."},
+              recursive: %{
+                type: "boolean",
+                description:
+                  "If true, delete a directory and everything in it. Default false, which deletes a file or an empty directory only."
+              }
+            },
+            required: ["root", "path"]
+          }
+        }
+      },
+      %{
+        type: "function",
+        function: %{
+          name: "editor_move_path",
+          description:
+            "Moves or renames a file or directory inside the workspace. Parent directories of the destination are created.",
+          parameters: %{
+            type: "object",
+            properties: %{
+              root: %{type: "string", description: "Absolute workspace root directory."},
+              from: %{type: "string", description: "Existing path, relative to the root."},
+              to: %{type: "string", description: "Destination path, relative to the root."},
+              overwrite: %{
+                type: "boolean",
+                description: "Replace the destination if it exists. Default false."
+              }
+            },
+            required: ["root", "from", "to"]
+          }
+        }
+      },
+      %{
+        type: "function",
+        function: %{
+          name: "editor_create_directory",
+          description:
+            "Creates a directory and any missing parents. Writing a file already creates its parents, so this is for directories that must exist while still empty.",
+          parameters: %{
+            type: "object",
+            properties: %{
+              root: %{type: "string", description: "Absolute workspace root directory."},
+              path: %{type: "string", description: "Directory path, relative to the root."}
+            },
+            required: ["root", "path"]
+          }
+        }
+      },
+      %{
+        type: "function",
+        function: %{
+          name: "editor_index_project",
+          description:
+            "Builds the project index that editor_find_symbol, editor_read_symbol and editor_find_references read. Run it when one of those reports not_indexed, then retry the search.",
+          parameters: %{
+            type: "object",
+            properties: %{
+              root: %{type: "string", description: "Absolute workspace root directory."},
+              timeout_ms: %{type: "integer", description: "Timeout in ms. Default 300000."}
+            },
+            required: ["root"]
+          }
+        }
       }
     ]
   end
@@ -958,6 +1107,104 @@ defmodule Llm.ToolRouter do
   end
 
   def call("editor_patch_file", args) when is_map(args), do: patch_file(args)
+
+  def call("mix_run", args) when is_map(args) do
+    with {:ok, root} <- required_string(args, "root"),
+         {:ok, task} <- required_string(args, "task"),
+         {:ok, absolute_root} <- workspace_root(root),
+         :ok <- allowed_mix_task(task),
+         {:ok, task_args} <- mix_task_args(args),
+         {:ok, timeout_ms} <- positive_integer_arg(args, "timeout_ms", 120_000),
+         {:ok, output, exit_status, timed_out?} <-
+           run_mix_task(absolute_root, task, task_args, timeout_ms) do
+      {:ok,
+       %{
+         root: absolute_root,
+         task: task,
+         args: task_args,
+         exit_status: exit_status,
+         timed_out: timed_out?,
+         output: truncate_task_output(output)
+       }}
+    end
+  end
+
+  def call("editor_delete_path", args) when is_map(args) do
+    with {:ok, root} <- required_string(args, "root"),
+         {:ok, path} <- required_string(args, "path"),
+         {:ok, recursive?} <- optional_boolean(args, "recursive", false),
+         {:ok, absolute_root} <- workspace_root(root),
+         {:ok, absolute_path} <- resolve_inside_root(absolute_root, path),
+         :ok <- deletable?(absolute_root, absolute_path) do
+      delete_path(absolute_root, absolute_path, recursive?)
+    end
+  end
+
+  def call("editor_move_path", args) when is_map(args) do
+    with {:ok, root} <- required_string(args, "root"),
+         {:ok, from} <- required_string(args, "from"),
+         {:ok, to} <- required_string(args, "to"),
+         {:ok, overwrite?} <- optional_boolean(args, "overwrite", false),
+         {:ok, absolute_root} <- workspace_root(root),
+         # Both ends are clamped: a destination outside the root would walk a
+         # file out of the workspace just as surely as a source would.
+         {:ok, absolute_from} <- resolve_inside_root(absolute_root, from),
+         {:ok, absolute_to} <- resolve_inside_root(absolute_root, to),
+         :ok <- deletable?(absolute_root, absolute_from),
+         :ok <- movable_destination(absolute_to, overwrite?) do
+      File.mkdir_p!(Path.dirname(absolute_to))
+
+      case File.rename(absolute_from, absolute_to) do
+        :ok ->
+          {:ok,
+           %{
+             from: Path.relative_to(absolute_from, absolute_root),
+             to: Path.relative_to(absolute_to, absolute_root)
+           }}
+
+        {:error, reason} ->
+          {:error, %{error: "move_failed", reason: inspect(reason)}}
+      end
+    end
+  end
+
+  def call("editor_create_directory", args) when is_map(args) do
+    with {:ok, root} <- required_string(args, "root"),
+         {:ok, path} <- required_string(args, "path"),
+         {:ok, absolute_root} <- workspace_root(root),
+         {:ok, absolute_path} <- resolve_inside_root(absolute_root, path) do
+      case File.mkdir_p(absolute_path) do
+        :ok -> {:ok, %{path: Path.relative_to(absolute_path, absolute_root), created: true}}
+        {:error, reason} -> {:error, %{error: "mkdir_failed", reason: inspect(reason)}}
+      end
+    end
+  end
+
+  def call("editor_index_project", args) when is_map(args) do
+    with {:ok, root} <- required_string(args, "root"),
+         {:ok, absolute_root} <- workspace_root(root),
+         {:ok, timeout_ms} <- positive_integer_arg(args, "timeout_ms", 300_000) do
+      task = Task.async(fn -> Llm.ProjectIndex.build_index(absolute_root) end)
+
+      case Task.yield(task, timeout_ms) || Task.shutdown(task, :brutal_kill) do
+        {:ok, {:ok, summary}} ->
+          {:ok, Map.put(summary, :root, absolute_root)}
+
+        {:ok, {:error, reason}} ->
+          index_error(reason)
+
+        nil ->
+          {:error,
+           %{
+             error: "index_timed_out",
+             reason: "indexing exceeded #{timeout_ms}ms and was stopped"
+           }}
+
+        {:exit, reason} ->
+          {:error, %{error: "index_crashed", reason: inspect(reason)}}
+      end
+    end
+  end
 
   def call(name, args) when is_binary(name) and is_map(args) do
     {:error,
@@ -1952,6 +2199,121 @@ defmodule Llm.ToolRouter do
   rescue
     error ->
       {:error, %{error: "mix_command_failed", task: task_name, reason: Exception.message(error)}}
+  end
+
+  defp allowed_mix_task(task) do
+    cond do
+      task in @mix_task_allowlist ->
+        :ok
+
+      Enum.any?(@mix_task_prefixes, &String.starts_with?(task, &1)) ->
+        :ok
+
+      true ->
+        {:error,
+         %{
+           error: "mix_task_not_allowed",
+           task: task,
+           allowed: Enum.sort(@mix_task_allowlist)
+         }}
+    end
+  end
+
+  # cd: root keeps the task in the workspace, but an argument can still name a
+  # path out of it (`mix new ../../elsewhere`). Mix tasks take paths in too many
+  # shapes to resolve them one by one, so the escape itself is refused.
+  defp mix_task_args(args) do
+    case Map.get(args, "args") || Map.get(args, :args) do
+      nil ->
+        {:ok, []}
+
+      list when is_list(list) ->
+        if Enum.all?(list, &is_binary/1) do
+          case Enum.find(list, &escaping_argument?/1) do
+            nil -> {:ok, list}
+            bad -> {:error, %{error: "argument_escapes_workspace", argument: bad}}
+          end
+        else
+          {:error, %{error: "invalid_arguments", reason: "every argument must be a string"}}
+        end
+
+      other ->
+        {:error, %{error: "invalid_arguments", reason: "expected a list, got #{inspect(other)}"}}
+    end
+  end
+
+  defp escaping_argument?(argument) do
+    String.starts_with?(argument, "/") or
+      argument == ".." or
+      String.contains?(argument, "../") or
+      String.ends_with?(argument, "/..")
+  end
+
+  # The root itself and the git directory are never the agent's to remove: one
+  # deletes the workspace, the other deletes the only record of what it changed.
+  defp deletable?(absolute_root, absolute_path) do
+    git_dir = Path.join(absolute_root, ".git")
+
+    cond do
+      absolute_path == absolute_root ->
+        {:error, %{error: "refused", reason: "the workspace root cannot be deleted"}}
+
+      absolute_path == git_dir or String.starts_with?(absolute_path, git_dir <> "/") ->
+        {:error, %{error: "refused", reason: "the .git directory cannot be modified"}}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp movable_destination(absolute_to, overwrite?) do
+    if not overwrite? and File.exists?(absolute_to) do
+      {:error,
+       %{
+         error: "destination_exists",
+         reason: "pass overwrite: true to replace it"
+       }}
+    else
+      :ok
+    end
+  end
+
+  defp delete_path(absolute_root, absolute_path, recursive?) do
+    relative = Path.relative_to(absolute_path, absolute_root)
+
+    cond do
+      not File.exists?(absolute_path) ->
+        {:error, %{error: "not_found", path: relative}}
+
+      File.dir?(absolute_path) and not recursive? ->
+        case File.rmdir(absolute_path) do
+          :ok ->
+            {:ok, %{path: relative, deleted: :directory}}
+
+          {:error, _reason} ->
+            {:error,
+             %{
+               error: "directory_not_empty",
+               path: relative,
+               reason: "pass recursive: true to delete it and everything in it"
+             }}
+        end
+
+      File.dir?(absolute_path) ->
+        case File.rm_rf(absolute_path) do
+          {:ok, removed} ->
+            {:ok, %{path: relative, deleted: :directory, entries_removed: length(removed)}}
+
+          {:error, reason, at} ->
+            {:error, %{error: "delete_failed", reason: inspect(reason), at: at}}
+        end
+
+      true ->
+        case File.rm(absolute_path) do
+          :ok -> {:ok, %{path: relative, deleted: :file}}
+          {:error, reason} -> {:error, %{error: "delete_failed", reason: inspect(reason)}}
+        end
+    end
   end
 
   defp truncate_task_output(output) do

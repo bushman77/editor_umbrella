@@ -3,6 +3,7 @@ defmodule Llm.BudgetTest do
   use ExUnit.Case, async: false
 
   alias Llm.Budget
+  alias Llm.ToolRouter
 
   setup do
     saved =
@@ -99,17 +100,22 @@ defmodule Llm.BudgetTest do
     end
 
     test "one tool result never exceeds what the prompt has left after the schemas" do
-      tools = Llm.ToolRouter.tools()
-
-      # Every shipped profile, smallest window first.
+      # What the runner actually sends: compacted once the schemas crowd the
+      # window. Pricing Llm.ToolRouter.tools/0 here would measure a path the
+      # runner never takes on exactly the windows where this matters.
       for {context, output} <- [
             {8_192, 2_048},
             {16_384, 3_072},
             {32_768, 4_096},
             {49_152, 16_384}
           ] do
-        opts = [context_size: context, max_tokens: output, tools: tools]
         budget = Budget.context_budget(context_size: context, max_tokens: output)
+        raw = Llm.ToolRouter.tools()
+
+        tools =
+          if Budget.schemas_crowd?(raw, budget), do: ToolRouter.compact_schemas(raw), else: raw
+
+        opts = [context_size: context, max_tokens: output, tools: tools]
         remaining = budget - Budget.tools_tokens(tools)
 
         cap_tokens =
@@ -119,6 +125,22 @@ defmodule Llm.BudgetTest do
                "on a #{context} window one result may be #{cap_tokens} tokens " <>
                  "but only #{remaining} remain after the tool schemas"
       end
+    end
+
+    test "compacting the schemas is what makes the smallest window usable" do
+      raw = Llm.ToolRouter.tools()
+      budget = Budget.context_budget(context_size: 8_192, max_tokens: 2_048)
+
+      assert Budget.schemas_crowd?(raw, budget),
+             "the 8K profile is the case compaction exists for; if the schemas no " <>
+               "longer crowd it, this guard and the runner's branch are both dead"
+
+      compacted = ToolRouter.compact_schemas(raw)
+
+      assert Budget.tools_tokens(compacted) < Budget.tools_tokens(raw)
+
+      # Room for content, not just room to not overflow.
+      assert budget - Budget.tools_tokens(compacted) > div(budget, 3)
     end
   end
 

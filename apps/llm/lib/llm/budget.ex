@@ -238,6 +238,18 @@ defmodule Llm.Budget do
   end
 
   @doc """
+  Whether `tools` take enough of `budget` that their schemas should be
+  compacted before sending.
+
+  Past a third of the window the schemas crowd out the content the tools exist
+  to find. `Llm.ToolRouter.compact_schemas/1` is the other half of this.
+  """
+  @spec schemas_crowd?([map()], pos_integer()) :: boolean()
+  def schemas_crowd?(tools, budget) when is_list(tools) and is_integer(budget) do
+    tools_tokens(tools) * 3 > budget
+  end
+
+  @doc """
   Tokens the tool schemas occupy in every request, including the template's
   own allowance for them. Zero when there are no tools.
   """
