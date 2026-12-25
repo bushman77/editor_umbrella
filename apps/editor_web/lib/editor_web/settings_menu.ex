@@ -35,15 +35,177 @@ defmodule EditorWeb.SettingsMenu do
     |> assign(:llama_restarting?, false)
     |> assign(:llm_status, %{})
     |> assign(:llm_status_checking?, false)
+    |> assign(:project_index, nil)
+    |> assign(:project_index_progress, nil)
     |> assign_form(Llm.Settings.current())
   end
 
-  @spec open(Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
-  def open(socket) do
+  # -- project index -----------------------------------------------------------
+  #
+  # The index behind editor_find_references, editor_find_symbol and
+  # editor_read_symbol. Building it was previously only reachable from iex, so
+  # the tools reported not_indexed on any project the developer had not thought
+  # to index by hand, and the model quietly fell back to searching text.
+
+  @doc """
+  The project a path belongs to, which is the root the index is keyed by.
+
+  `Editor.ProjectRoot.find/1` walks up to the topmost `mix.exs`, so browsing
+  into a sub-app still indexes and looks up the whole umbrella -- matching the
+  root `Llm.Agent.Runner` puts in the request.
+  """
+  @spec index_root(String.t() | nil) :: String.t() | nil
+  def index_root(nil), do: nil
+  def index_root(cwd), do: Editor.ProjectRoot.find(cwd) || cwd
+
+  @doc "Reads the current index state for `cwd`'s project."
+  @spec refresh_index(Phoenix.LiveView.Socket.t(), String.t() | nil) ::
+          Phoenix.LiveView.Socket.t()
+  def refresh_index(socket, cwd) do
+    case index_root(cwd) do
+      nil ->
+        assign(socket, :project_index, nil)
+
+      root ->
+        case Editor.ProjectIndex.status(root) do
+          {:ok, status} -> assign(socket, :project_index, status)
+          {:error, reason} -> assign(socket, :project_index, %{root: root, error: reason})
+        end
+    end
+  end
+
+  @doc """
+  Starts a background index run for `cwd`'s project and subscribes to its
+  progress.
+
+  Subscribing here rather than on mount keeps the cwd lifecycle out of it: the
+  topic is per-root, and a run is the only time progress is broadcast. A
+  subscription left over from an earlier root is harmless because
+  `index_progress/3` ignores progress for anything but the current project.
+  """
+  @spec start_index(Phoenix.LiveView.Socket.t(), String.t() | nil) ::
+          Phoenix.LiveView.Socket.t()
+  def start_index(socket, cwd) do
+    case index_root(cwd) do
+      nil ->
+        socket
+
+      root ->
+        if connected?(socket) do
+          Phoenix.PubSub.subscribe(Editor.PubSub, Editor.ProjectIndex.topic(root))
+        end
+
+        case Editor.ProjectIndex.start_index(root) do
+          {:ok, _pid} ->
+            assign(socket, :project_index_progress, %{
+              root: root,
+              phase: :analyzing,
+              done: 0,
+              total: nil,
+              failed: 0
+            })
+
+          {:error, :already_running} ->
+            socket
+
+          # Task.Supervisor.start_child/2 can refuse for its own reasons
+          # (:max_children); say so rather than crashing the LiveView.
+          {:error, reason} ->
+            Phoenix.LiveView.put_flash(
+              socket,
+              :error,
+              "Could not start indexing: #{error_message(reason)}"
+            )
+        end
+    end
+  end
+
+  @doc """
+  Records broadcast progress, ignoring runs for any project but this one.
+
+  On `:done` the counts are re-read, because progress carries the file tally
+  and the panel shows modules and symbols.
+  """
+  @spec index_progress(Phoenix.LiveView.Socket.t(), map(), String.t() | nil) ::
+          Phoenix.LiveView.Socket.t()
+  def index_progress(socket, %{root: root} = progress, cwd) do
+    if root == index_root(cwd) do
+      case progress do
+        %{phase: :done} ->
+          socket
+          |> assign(:project_index_progress, nil)
+          |> refresh_index(cwd)
+
+        _still_running ->
+          assign(socket, :project_index_progress, progress)
+      end
+    else
+      socket
+    end
+  end
+
+  def index_progress(socket, _progress, _cwd), do: socket
+
+  @doc false
+  @spec index_view(map() | nil, map() | nil) :: status_view()
+  def index_view(_status, %{phase: :analyzing, done: done, total: total})
+      when is_integer(total) do
+    %{label: "Indexing…", tone: :warning, detail: "#{done}/#{total} files"}
+  end
+
+  def index_view(_status, %{phase: :analyzing}),
+    do: %{label: "Indexing…", tone: :warning, detail: nil}
+
+  def index_view(nil, _progress),
+    do: %{label: "Unknown", tone: :neutral, detail: "Open the menu to check."}
+
+  def index_view(%{error: :not_indexed}, _progress),
+    do: %{
+      label: "Not indexed",
+      tone: :neutral,
+      detail: "The symbol tools will search text instead."
+    }
+
+  def index_view(%{error: reason}, _progress),
+    do: %{label: "Unavailable", tone: :error, detail: error_message(reason)}
+
+  def index_view(%{running?: true}, _progress),
+    do: %{label: "Indexing…", tone: :warning, detail: nil}
+
+  def index_view(%{status: "ready"} = status, _progress) do
+    %{
+      label: "Ready",
+      tone: :success,
+      detail: "#{status.modules} modules · #{status.symbols} symbols"
+    }
+  end
+
+  def index_view(%{last_error: error}, _progress) when is_binary(error) and error != "",
+    do: %{label: "Failed", tone: :error, detail: error}
+
+  def index_view(%{status: state}, _progress) when is_binary(state),
+    do: %{label: String.capitalize(state), tone: :warning, detail: nil}
+
+  def index_view(_status, _progress), do: %{label: "Unknown", tone: :neutral, detail: nil}
+
+  @doc false
+  @spec indexing?(map() | nil, map() | nil) :: boolean()
+  def indexing?(_status, %{phase: :analyzing}), do: true
+  def indexing?(%{running?: true}, _progress), do: true
+  def indexing?(_status, _progress), do: false
+
+  @doc false
+  @spec index_action_label(map() | nil) :: String.t()
+  def index_action_label(%{status: "ready"}), do: "Reindex"
+  def index_action_label(_status), do: "Index now"
+
+  @spec open(Phoenix.LiveView.Socket.t(), String.t() | nil) :: Phoenix.LiveView.Socket.t()
+  def open(socket, cwd \\ nil) do
     socket
     |> assign(:settings_open?, true)
     |> assign_form(Llm.Settings.current())
     |> refresh_status()
+    |> refresh_index(cwd)
   end
 
   @spec assign_form(Phoenix.LiveView.Socket.t(), Llm.Settings.t()) ::
@@ -223,11 +385,18 @@ defmodule EditorWeb.SettingsMenu do
   attr :form, Phoenix.HTML.Form, required: true
   attr :status, :map, required: true
   attr :restarting?, :boolean, required: true
+  attr :cwd, :string, default: nil
+  attr :index, :map, default: nil
+  attr :index_progress, :map, default: nil
 
   @spec settings_menu(map()) :: Phoenix.LiveView.Rendered.t()
   def settings_menu(assigns) do
     assigns =
       assigns
+      |> assign(:index_view, index_view(assigns.index, assigns.index_progress))
+      |> assign(:index_root, index_root(assigns.cwd))
+      |> assign(:indexing?, indexing?(assigns.index, assigns.index_progress))
+      |> assign(:index_action_label, index_action_label(assigns.index))
       |> assign(:view, status_view(assigns.status))
       |> assign(:profile_options, profile_options())
       |> assign(:default_temperature, default_temperature())
@@ -300,6 +469,59 @@ defmodule EditorWeb.SettingsMenu do
               Save
             </button>
           </.form>
+        </section>
+
+        <section id="project-index-settings" class="mb-4">
+          <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/60">
+            Project index
+          </h3>
+          <div id="project-index-status" class="mb-2 flex items-start gap-2">
+            <span class={["badge badge-sm shrink-0", tone_class(@index_view.tone)]}>
+              {@index_view.label}
+            </span>
+            <span
+              :if={@index_view.detail}
+              id="project-index-detail"
+              class="break-all text-xs text-base-content/70"
+            >
+              {@index_view.detail}
+            </span>
+          </div>
+          <p
+            :if={@index_root}
+            id="project-index-root"
+            class="mb-2 break-all text-xs text-base-content/60"
+          >
+            {Path.basename(@index_root)}
+          </p>
+          <p :if={!@index_root} class="mb-2 text-xs text-base-content/60">
+            Open a folder to index it.
+          </p>
+          <div class="flex gap-2">
+            <button
+              id="index-project-button"
+              type="button"
+              phx-click="index_project"
+              disabled={@indexing? or is_nil(@index_root)}
+              class="btn btn-outline btn-sm flex-1"
+            >
+              <.icon name="hero-circle-stack" class="size-4" />
+              {@index_action_label}
+            </button>
+            <button
+              id="refresh-project-index-button"
+              type="button"
+              phx-click="refresh_project_index"
+              class="btn btn-ghost btn-sm"
+              aria-label="Refresh index status"
+              title="Refresh index status"
+            >
+              <.icon name="hero-arrow-path-rounded-square" class="size-4" />
+            </button>
+          </div>
+          <p class="mt-2 text-xs text-base-content/60">
+            Powers the symbol and reference tools. Without it they fall back to searching text.
+          </p>
         </section>
 
         <section id="server-settings">

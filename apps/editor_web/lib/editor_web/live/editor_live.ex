@@ -410,7 +410,7 @@ defmodule EditorWeb.EditorLive do
   def handle_event("toggle_settings", _params, socket) do
     if socket.assigns.settings_open?,
       do: {:noreply, assign(socket, :settings_open?, false)},
-      else: {:noreply, SettingsMenu.open(socket)}
+      else: {:noreply, SettingsMenu.open(socket, socket.assigns.cwd)}
   end
 
   def handle_event("close_settings", _params, socket) do
@@ -448,6 +448,14 @@ defmodule EditorWeb.EditorLive do
 
   def handle_event("refresh_llm_status", _params, socket) do
     {:noreply, SettingsMenu.refresh_status(socket)}
+  end
+
+  def handle_event("index_project", _params, socket) do
+    {:noreply, SettingsMenu.start_index(socket, socket.assigns.cwd)}
+  end
+
+  def handle_event("refresh_project_index", _params, socket) do
+    {:noreply, SettingsMenu.refresh_index(socket, socket.assigns.cwd)}
   end
 
   # -- projects ---------------------------------------------------------------
@@ -656,6 +664,10 @@ defmodule EditorWeb.EditorLive do
 
   def handle_info(:check_llm_status, socket) do
     {:noreply, SettingsMenu.check_status(socket)}
+  end
+
+  def handle_info({:project_index_progress, progress}, socket) do
+    {:noreply, SettingsMenu.index_progress(socket, progress, socket.assigns.cwd)}
   end
 
   @impl true
@@ -957,6 +969,9 @@ defmodule EditorWeb.EditorLive do
             form={@settings_form}
             status={@llm_status}
             restarting?={@llama_restarting?}
+            cwd={@cwd}
+            index={@project_index}
+            index_progress={@project_index_progress}
           />
         </aside>
 

@@ -131,6 +131,104 @@ defmodule EditorWeb.SettingsMenuTest do
     end
   end
 
+  describe "project index panel" do
+    test "the panel renders with an index button", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      view |> element("#settings-menu-button") |> render_click()
+
+      assert has_element?(view, "#project-index-settings")
+      assert has_element?(view, "#project-index-status")
+      assert has_element?(view, "#index-project-button")
+      assert has_element?(view, "#refresh-project-index-button")
+    end
+  end
+
+  describe "index_view/2" do
+    test "a run in progress reports its file count" do
+      progress = %{root: "/p", phase: :analyzing, done: 12, total: 40, failed: 0}
+
+      assert %{label: "Indexing…", tone: :warning, detail: "12/40 files"} =
+               SettingsMenu.index_view(nil, progress)
+    end
+
+    test "a run with no total yet still reports that it is running" do
+      progress = %{root: "/p", phase: :analyzing, done: 0, total: nil, failed: 0}
+
+      assert %{label: "Indexing…", tone: :warning, detail: nil} =
+               SettingsMenu.index_view(nil, progress)
+    end
+
+    test "an unindexed project says the tools will search text instead" do
+      assert %{label: "Not indexed", tone: :neutral, detail: detail} =
+               SettingsMenu.index_view(%{root: "/p", error: :not_indexed}, nil)
+
+      assert detail =~ "search text"
+    end
+
+    test "a ready index reports module and symbol counts" do
+      status = %{status: "ready", running?: false, modules: 7, symbols: 94, last_error: nil}
+
+      assert %{label: "Ready", tone: :success, detail: "7 modules · 94 symbols"} =
+               SettingsMenu.index_view(status, nil)
+    end
+
+    test "a run in progress outranks the stored status" do
+      status = %{status: "ready", running?: true, modules: 7, symbols: 94, last_error: nil}
+
+      assert %{label: "Indexing…"} = SettingsMenu.index_view(status, nil)
+    end
+
+    test "a failed run surfaces its error" do
+      status = %{status: "failed", running?: false, last_error: "boom"}
+
+      assert %{label: "Failed", tone: :error, detail: "boom"} =
+               SettingsMenu.index_view(status, nil)
+    end
+
+    test "no status yet is unknown rather than an error" do
+      assert %{label: "Unknown", tone: :neutral} = SettingsMenu.index_view(nil, nil)
+    end
+  end
+
+  describe "indexing?/2 and index_action_label/1" do
+    test "indexing is true from progress or from a running status" do
+      assert SettingsMenu.indexing?(nil, %{phase: :analyzing})
+      assert SettingsMenu.indexing?(%{running?: true}, nil)
+      refute SettingsMenu.indexing?(%{running?: false, status: "ready"}, nil)
+      refute SettingsMenu.indexing?(nil, nil)
+    end
+
+    test "the button says Reindex only once an index is ready" do
+      assert SettingsMenu.index_action_label(%{status: "ready"}) == "Reindex"
+      assert SettingsMenu.index_action_label(%{error: :not_indexed}) == "Index now"
+      assert SettingsMenu.index_action_label(nil) == "Index now"
+    end
+  end
+
+  describe "index_root/1" do
+    test "walks up to the project the path belongs to" do
+      root = Path.join(System.tmp_dir!(), "idx_root_#{System.unique_integer([:positive])}")
+      File.mkdir_p!(Path.join(root, "apps/core/lib"))
+      File.write!(Path.join(root, "mix.exs"), "# project")
+      on_exit(fn -> File.rm_rf(root) end)
+
+      assert SettingsMenu.index_root(Path.join(root, "apps/core/lib")) == root
+    end
+
+    test "falls back to the path when nothing above it is a project" do
+      root = Path.join(System.tmp_dir!(), "idx_plain_#{System.unique_integer([:positive])}")
+      File.mkdir_p!(root)
+      on_exit(fn -> File.rm_rf(root) end)
+
+      assert SettingsMenu.index_root(root) == root
+    end
+
+    test "nil cwd has no root" do
+      assert SettingsMenu.index_root(nil) == nil
+    end
+  end
+
   describe "Ask LLM button colour" do
     test "follows llama-server: red offline, yellow starting, green ready" do
       assert SettingsMenu.ask_llm_state(%{}, false) == :unknown
