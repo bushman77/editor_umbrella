@@ -211,29 +211,32 @@ defmodule Llm.BudgetTest do
   end
 
   describe "first_request_allocation/3" do
-    test "keeps two fifths free for tool rounds and splits the rest 15/55/30" do
+    test "keeps two fifths free for tool rounds and splits the rest 12/45/18/25" do
       # 126_168 * 3/5 = 75_700, minus 5_700 fixed = 70_000 to share.
       assert Budget.first_request_allocation(126_168, 5_700,
                history: 12_000,
                buffers: 48_000,
+               related: 20_000,
                snippets: 42_056
-             ) == [history: 10_500, buffers: 38_500, snippets: 21_000]
+             ) == [history: 8_400, buffers: 31_500, related: 12_600, snippets: 17_500]
     end
 
     test "room a part does not need goes to the others" do
       assert Budget.first_request_allocation(126_168, 5_700,
                history: 0,
                buffers: 0,
+               related: 0,
                snippets: 42_056
-             ) == [history: 0, buffers: 0, snippets: 42_056]
+             ) == [history: 0, buffers: 0, related: 0, snippets: 42_056]
     end
 
     test "fixed parts larger than the room leave nothing to share" do
       assert Budget.first_request_allocation(10_000, 9_000,
                history: 1_000,
                buffers: 1_000,
+               related: 1_000,
                snippets: 1_000
-             ) == [history: 0, buffers: 0, snippets: 0]
+             ) == [history: 0, buffers: 0, related: 0, snippets: 0]
     end
   end
 

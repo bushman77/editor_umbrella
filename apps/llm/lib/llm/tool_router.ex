@@ -263,6 +263,82 @@ defmodule Llm.ToolRouter do
       %{
         type: "function",
         function: %{
+          name: "editor_find_symbol",
+          description:
+            "Looks functions up in the project index by name, by module, or both, and returns each one's module, arity, kind, visibility, @spec, file and line range WITHOUT reading a file. Use this FIRST for anything spanning several files - where something is defined, what its contract is, which modules define a name - instead of guessing paths or searching text. Pass module alone to list everything that module defines. Then read one body with editor_read_symbol.",
+          parameters: %{
+            type: "object",
+            properties: %{
+              root: %{
+                type: "string",
+                description: "Absolute workspace root directory."
+              },
+              name: %{
+                type: "string",
+                description:
+                  "Function name on its own, no module and no arity, such as context_budget."
+              },
+              module: %{
+                type: "string",
+                description:
+                  "Module name such as Llm.Budget. Give it alone to list every function the module defines."
+              },
+              arity: %{
+                type: "integer",
+                minimum: 0,
+                description: "Keep only functions callable with this many arguments."
+              },
+              include_doc: %{
+                type: "boolean",
+                description:
+                  "Include each @doc as well as its @spec. Defaults to false; specs alone are usually enough and cost far less."
+              }
+            },
+            required: ["root"]
+          }
+        }
+      },
+      %{
+        type: "function",
+        function: %{
+          name: "editor_read_symbol",
+          description:
+            "Reads one function's source, found through the project index rather than by line number. Prefer this to editor_read_file when you know which function you want: it returns that function alone, from whichever file defines it, instead of paging a file from the top. If several functions match, it returns the candidates so you can repeat the call with an arity.",
+          parameters: %{
+            type: "object",
+            properties: %{
+              root: %{
+                type: "string",
+                description: "Absolute workspace root directory."
+              },
+              module: %{
+                type: "string",
+                description: "Module that defines the function, such as Llm.Budget."
+              },
+              name: %{
+                type: "string",
+                description: "Function name on its own, such as context_budget."
+              },
+              arity: %{
+                type: "integer",
+                minimum: 0,
+                description:
+                  "Which clause group to read, when the name is defined more than once."
+              },
+              context_lines: %{
+                type: "integer",
+                minimum: 0,
+                description:
+                  "Extra lines to include on each side, for a nearby @doc or attribute. Defaults to 0."
+              }
+            },
+            required: ["root", "module", "name"]
+          }
+        }
+      },
+      %{
+        type: "function",
+        function: %{
           name: "editor_read_file",
           description:
             "Read a file or inclusive line range. Resume with start_line set to next_line.",
@@ -676,6 +752,55 @@ defmodule Llm.ToolRouter do
      }}
   end
 
+  def call("editor_find_symbol", args) when is_map(args) do
+    with {:ok, root} <- required_string(args, "root"),
+         {:ok, name} <- optional_string(args, "name", nil),
+         {:ok, module} <- optional_string(args, "module", nil),
+         {:ok, arity} <- optional_non_negative_integer(args, "arity"),
+         {:ok, include_doc} <- optional_boolean(args, "include_doc", false),
+         {:ok, absolute_root} <- workspace_root(root),
+         {:ok, hits} <- index_lookup(absolute_root, module, name, arity) do
+      {:ok,
+       %{
+         root: absolute_root,
+         module: module,
+         name: name,
+         arity: arity,
+         count: length(hits),
+         symbols: Enum.map(hits, &symbol_summary(&1, include_doc))
+       }}
+    end
+  end
+
+  def call("editor_read_symbol", args) when is_map(args) do
+    with {:ok, root} <- required_string(args, "root"),
+         {:ok, module} <- required_string(args, "module"),
+         {:ok, name} <- required_string(args, "name"),
+         {:ok, arity} <- optional_non_negative_integer(args, "arity"),
+         {:ok, padding} <- optional_integer(args, "context_lines", 0),
+         {:ok, absolute_root} <- workspace_root(root),
+         {:ok, hits} <- index_lookup(absolute_root, module, name, arity),
+         {:ok, symbol} <- one_symbol(hits, module, name),
+         {:ok, absolute_path} <- resolve_inside_root(absolute_root, symbol.path),
+         {:ok, first, last} <- symbol_line_range(symbol, max(padding, 0)),
+         {:ok, content, _truncated?} <- read_limited(absolute_path, 200_000, first, last) do
+      {:ok,
+       %{
+         path: Path.relative_to(absolute_path, absolute_root),
+         module: symbol.module,
+         name: symbol.name,
+         arity: symbol.arity,
+         arities: Map.get(symbol, :arities, []),
+         kind: symbol.kind,
+         visibility: symbol.visibility,
+         spec: symbol.spec,
+         start_line: first,
+         end_line: last,
+         content: content
+       }}
+    end
+  end
+
   def call("editor_read_file", args) when is_map(args) do
     with {:ok, root} <- required_string(args, "root"),
          {:ok, path} <- required_string(args, "path"),
@@ -760,6 +885,146 @@ defmodule Llm.ToolRouter do
 
   defp regex_like_query?(query) do
     String.contains?(query, ["^", "$", ".*", "\\d", "\\s", "\\w", "[", "]", "|"])
+  end
+
+  # -- Project index -----------------------------------------------------------
+  #
+  # Llm.ProjectIndex is a port: with no store configured every call comes back
+  # {:error, :unavailable}. That is the normal state when the editor's Postgres
+  # index has not been built, so the model is told what to use instead rather
+  # than being left to guess that the tool is broken.
+
+  defp index_lookup(_root, nil, nil, _arity) do
+    {:error,
+     %{
+       error: "missing_argument",
+       argument: "name",
+       detail: "Give name, module, or both. Module alone lists everything it defines."
+     }}
+  end
+
+  defp index_lookup(root, module, nil, arity) do
+    case Llm.ProjectIndex.list_functions(root, module) do
+      {:ok, hits} -> {:ok, filter_arity(hits, arity)}
+      {:error, reason} -> {:error, index_error(reason)}
+    end
+  end
+
+  defp index_lookup(root, module, name, arity) do
+    case Llm.ProjectIndex.find_symbols(root, module, name, arity) do
+      {:ok, hits} -> {:ok, hits}
+      {:error, reason} -> {:error, index_error(reason)}
+    end
+  end
+
+  defp filter_arity(hits, nil), do: hits
+
+  defp filter_arity(hits, arity) do
+    Enum.filter(hits, fn hit ->
+      hit.arity == arity or arity in Map.get(hit, :arities, [])
+    end)
+  end
+
+  defp index_error(:unavailable) do
+    %{
+      error: "index_unavailable",
+      detail:
+        "The project index is not configured or has not been built for this workspace. " <>
+          "Use editor_search_text or editor_search_workspace to find the symbol instead."
+    }
+  end
+
+  defp index_error(:not_indexed) do
+    %{
+      error: "not_indexed",
+      detail:
+        "This workspace has no index yet. Use editor_search_text or editor_search_workspace instead."
+    }
+  end
+
+  defp index_error({:store_failed, message}),
+    do: %{error: "index_failed", detail: message}
+
+  defp index_error(reason),
+    do: %{error: "index_failed", detail: inspect(reason)}
+
+  defp symbol_summary(hit, include_doc?) do
+    summary = %{
+      module: hit.module,
+      name: hit.name,
+      arity: hit.arity,
+      arities: Map.get(hit, :arities, []),
+      kind: hit.kind,
+      visibility: hit.visibility,
+      spec: hit.spec,
+      delegate_to: Map.get(hit, :delegate_to),
+      path: hit.path,
+      start_line: hit.start_line,
+      end_line: hit.end_line
+    }
+
+    if include_doc?, do: Map.put(summary, :doc, Map.get(hit, :doc)), else: summary
+  end
+
+  defp one_symbol([], module, name) do
+    {:error,
+     %{
+       error: "symbol_not_found",
+       detail:
+         "#{module}.#{name} is not in the index. Check the module spelling, or use " <>
+           "editor_find_symbol with name alone to see which modules define it."
+     }}
+  end
+
+  defp one_symbol([symbol], _module, _name), do: {:ok, symbol}
+
+  # More than one clause group under the same name: let the model pick rather
+  # than reading an arbitrary one.
+  defp one_symbol(symbols, module, name) do
+    {:error,
+     %{
+       error: "ambiguous_symbol",
+       detail: "#{module}.#{name} has several definitions. Repeat the call with an arity.",
+       candidates:
+         Enum.map(symbols, fn symbol ->
+           %{arity: symbol.arity, kind: symbol.kind, spec: symbol.spec, path: symbol.path}
+         end)
+     }}
+  end
+
+  defp symbol_line_range(%{start_line: start_line, end_line: end_line}, padding)
+       when is_integer(start_line) and is_integer(end_line) do
+    {:ok, max(start_line - padding, 1), end_line + padding}
+  end
+
+  # An older index row, or a kind the indexer records without a span.
+  defp symbol_line_range(symbol, _padding) do
+    {:error,
+     %{
+       error: "no_line_range",
+       detail:
+         "The index has no line range for #{symbol.module}.#{symbol.name}. " <>
+           "Read #{symbol.path} with editor_read_file instead."
+     }}
+  end
+
+  defp optional_non_negative_integer(args, key) do
+    case Map.get(args, key) || Map.get(args, String.to_atom(key)) do
+      nil ->
+        {:ok, nil}
+
+      value when is_integer(value) and value >= 0 ->
+        {:ok, value}
+
+      value when is_binary(value) ->
+        case Integer.parse(value) do
+          {parsed, ""} when parsed >= 0 -> {:ok, parsed}
+          _other -> {:error, %{error: "invalid_argument", argument: key}}
+        end
+
+      _other ->
+        {:error, %{error: "invalid_argument", argument: key}}
+    end
   end
 
   defp required_string(args, key) do

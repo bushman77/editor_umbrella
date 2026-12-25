@@ -92,9 +92,12 @@ defmodule Llm.Agent.Runner do
         Llm.Budget.prompt_char_budget(max_tokens: max_tokens)
       end
 
+    # related_context is deliberately NOT fixed: see
+    # Llm.Budget.first_request_allocation/3 for why discovered files must not
+    # crowd out the file the user named.
     fixed_chars =
       Enum.sum_by(
-        [system_message, git_context, related_context, memory_context, intent, request.objective],
+        [system_message, git_context, memory_context, intent, request.objective],
         &String.length/1
       ) +
         @section_header_chars
@@ -103,11 +106,13 @@ defmodule Llm.Agent.Runner do
       Llm.Budget.first_request_allocation(prompt_chars, fixed_chars,
         history: Llm.ConversationHistory.char_count(history),
         buffers: open_buffers_wanted_chars(open_buffers),
+        related: String.length(related_context),
         snippets: div(prompt_chars, 3)
       )
 
     history = Llm.ConversationHistory.prompt_messages(history, max_chars: allocation[:history])
     buffer_context = editor_buffer_context(open_buffers, allocation[:buffers]) || ""
+    related_context = Llm.Budget.truncate(related_context, max(allocation[:related], 1))
 
     user_message = """
     Current workspace root: #{root}

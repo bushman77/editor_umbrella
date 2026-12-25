@@ -156,9 +156,16 @@ defmodule Llm.Budget do
 
   Two fifths of `prompt_chars` stay free for tool rounds. `fixed_chars` (the
   system message, the question and the section headers) comes out of the
-  rest, and what remains is shared 15/55/30 between history, buffers and
-  snippets. `wanted` gives each part's size if it got everything it asks for;
-  room a part does not need goes to the others.
+  rest, and what remains is shared 12/45/18/25 between history, buffers,
+  related context and snippets. `wanted` gives each part's size if it got
+  everything it asks for; room a part does not need goes to the others.
+
+  Related context is weighted here rather than counted in `fixed_chars`
+  because it is discovered, not asked for. Counted as fixed, every file the
+  heuristic turned up shrank the buffer holding the file the user actually
+  named -- so on a small window the named file arrived as a stub and the
+  model re-read it through the tool loop, paying for it twice. A file the
+  user named outranks a file something guessed at.
   """
   @spec first_request_allocation(pos_integer(), non_neg_integer(), keyword(non_neg_integer())) ::
           keyword(non_neg_integer())
@@ -169,9 +176,10 @@ defmodule Llm.Budget do
         fixed_chars
 
     allocate(available,
-      history: {Keyword.get(wanted, :history, 0), 0.15},
-      buffers: {Keyword.get(wanted, :buffers, 0), 0.55},
-      snippets: {Keyword.get(wanted, :snippets, 0), 0.30}
+      history: {Keyword.get(wanted, :history, 0), 0.12},
+      buffers: {Keyword.get(wanted, :buffers, 0), 0.45},
+      related: {Keyword.get(wanted, :related, 0), 0.18},
+      snippets: {Keyword.get(wanted, :snippets, 0), 0.25}
     )
   end
 
