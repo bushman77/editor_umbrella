@@ -277,10 +277,19 @@ defmodule EditorWeb.EditorLive do
   end
 
   @impl true
-  def handle_event("edit_file", %{"editor" => %{"content" => content}}, socket) do
-    EditorState.cache_selected_file(socket, content)
+  def handle_event("edit_file", %{"editor" => editor}, socket) do
+    content = Map.get(editor, "content", "")
+    path = Map.get(editor, "path")
 
-    {:noreply, EditorState.apply_edit(socket, content)}
+    if is_binary(path) and path != socket.assigns.selected_file do
+      # A debounced flush for a file the user already switched away from.
+      # The old buffer content belongs to the old path; applying it here
+      # would corrupt the new selection. Drop it.
+      {:noreply, socket}
+    else
+      EditorState.cache_selected_file(socket, content)
+      {:noreply, EditorState.apply_edit(socket, content)}
+    end
   end
 
   @impl true
@@ -607,6 +616,30 @@ defmodule EditorWeb.EditorLive do
      socket
      |> WorkspaceProjects.clear_syncing(project_id)
      |> assign(:project_error, "Sync crashed: #{inspect(reason)}")}
+  end
+
+  def handle_async({:format_file, path}, {:ok, {:ok, formatted}}, socket) do
+    # Only adopt the formatted text if this file is still open and the user
+    # has not typed since the save. Otherwise disk is already formatted and
+    # the next save picks it up.
+    if socket.assigns.selected_file == path and not socket.assigns.dirty? do
+      EditorState.cache_file(path, formatted)
+      {:noreply, EditorState.apply_save(socket, formatted, "Saved and formatted.", nil)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_async({:format_file, _path}, {:ok, {:ok, :skipped}}, socket), do: {:noreply, socket}
+
+  def handle_async({:format_file, _path}, {:ok, {:error, message}}, socket) do
+    Logger.warning("Post-save formatting failed: #{message}")
+    {:noreply, put_flash(socket, :error, "Saved, but formatting failed: #{message}")}
+  end
+
+  def handle_async({:format_file, _path}, {:exit, reason}, socket) do
+    Logger.error("Format task crashed: #{inspect(reason, limit: 20)}")
+    {:noreply, put_flash(socket, :error, "Saved, but formatting crashed.")}
   end
 
   @impl true
@@ -2249,18 +2282,12 @@ defmodule EditorWeb.EditorLive do
       path ->
         with {:ok, path} <- ensure_within_workspace(path, socket.assigns.workspace_root),
              :ok <- File.write(path, content) do
-          case format_file(path) do
-            {:ok, formatted_content} ->
-              EditorState.cache_file(path, formatted_content)
+          EditorState.cache_file(path, content)
 
-              {:noreply,
-               EditorState.apply_save(socket, formatted_content, "Saved and formatted.", nil)}
-
-            {:error, message} ->
-              EditorState.cache_file(path, content)
-
-              {:noreply, EditorState.apply_save(socket, content, "Saved.", message)}
-          end
+          {:noreply,
+           socket
+           |> EditorState.apply_save(socket.assigns.file_content, "Saved.", nil)
+           |> maybe_start_format(path)}
         else
           {:error, message} when is_binary(message) ->
             {:noreply, assign(socket, :error_message, message)}
@@ -2272,27 +2299,15 @@ defmodule EditorWeb.EditorLive do
     end
   end
 
-  defp format_file(path) do
-    Mix.Task.reenable("format")
-
-    task =
-      Task.async(fn ->
-        Mix.Task.run("format", [path])
-        File.read(path)
+  # Formatting runs after the save is already confirmed, so the user never
+  # waits on it. The result lands through handle_async with a stale check.
+  defp maybe_start_format(socket, path) do
+    if Editor.Formatter.formattable?(path) do
+      start_async(socket, {:format_file, path}, fn ->
+        Editor.Formatter.format(path)
       end)
-
-    case Task.yield(task, 30_000) || Task.shutdown(task, :brutal_kill) do
-      {:ok, {:ok, formatted_content}} ->
-        {:ok, formatted_content}
-
-      {:ok, {:error, reason}} ->
-        {:error, "Saved, but could not reload formatted file: #{:file.format_error(reason)}"}
-
-      {:exit, reason} ->
-        {:error, "Saved, but mix format failed: #{Exception.format_exit(reason)}"}
-
-      nil ->
-        {:error, "Saved, but mix format timed out."}
+    else
+      socket
     end
   end
 

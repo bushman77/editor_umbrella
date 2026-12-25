@@ -5,6 +5,20 @@ defmodule Llm.SpecsTest do
 
   alias Llm.Specs
 
+  # Anchored to the repo root: umbrella test recursion runs each app's tests
+  # from that app's own directory, where a relative "apps/*/lib/**/*.ex"
+  # matches nothing. Computed at runtime — module attributes cannot call
+  # functions defined in the same module.
+  defp find_repo_root(dir) do
+    if File.regular?(Path.join(dir, "mix.exs")) and File.dir?(Path.join(dir, "apps")) do
+      dir
+    else
+      find_repo_root(Path.dirname(dir))
+    end
+  end
+
+  defp repo_root, do: find_repo_root(__DIR__)
+
   defp parse!(text) do
     {:ok, spec} = Specs.parse(text)
     spec
@@ -168,7 +182,8 @@ defmodule Llm.SpecsTest do
   describe "against every spec in this repo" do
     test "parses the specs SourceAnalysis extracts, with matching arity" do
       symbols =
-        "apps/*/lib/**/*.ex"
+        repo_root()
+        |> Path.join("apps/*/lib/**/*.ex")
         |> Path.wildcard()
         |> Enum.flat_map(fn path ->
           path

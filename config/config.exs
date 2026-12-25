@@ -12,7 +12,8 @@ import_config "llama.exs"
 
 # Configure Mix tasks and generators
 config :editor,
-  ecto_repos: [Editor.Repo]
+  ecto_repos: [Editor.Repo],
+  formatter_command: ["mix", "format"]
 
 # The llm app reads the persistent project index through this module
 # (Llm.ProjectIndex behaviour); llm itself has no database dependency.

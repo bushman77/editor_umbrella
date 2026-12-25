@@ -3,7 +3,6 @@ defmodule Llm do
   Public API for interacting with local LLM runtimes.
   """
 
-  alias Llm.Client
   alias Llm.LlamaServer
 
   @type context :: Llm.Rag.context()
@@ -108,6 +107,19 @@ defmodule Llm do
       not enabled?() -> {:error, :llm_disabled}
       backend() == :cpp -> {:error, :no_server_to_restart}
       true -> LlamaServer.restart()
+    end
+  end
+
+  @doc """
+  Stops the llama-server managed by Llm.LlamaServer. Synchronous: waits for
+  terminate/2 to kill the child process and free the port. A :normal exit
+  does not restart the child.
+  """
+  @spec stop_server() :: :ok | {:error, :not_running}
+  def stop_server do
+    case GenServer.whereis(Llm.LlamaServer) do
+      nil -> {:error, :not_running}
+      pid -> GenServer.stop(pid, :normal, 30_000)
     end
   end
 
