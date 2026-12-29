@@ -1,8 +1,35 @@
 # Editor.Umbrella
 
-`editor_umbrella` is a Phoenix umbrella project for a browser-based text editor with a local LLM assistant.
+`editor_umbrella` is a Phoenix umbrella project for a browser-based text editor with local and Venice LLM providers.
 
 The goal of the project is to combine a lightweight file editor, persistent workspace state, and an on-device code assistant into one development environment.
+
+## Working with a mixed-language project
+
+Open the project root and choose **Ask LLM**. Start in **Investigate** or **Plan** for read-only tools. The assistant can inventory languages with `editor_workspace_languages` and inspect a file with `editor_source_outline`. Language recognition, syntax outlines and the Elixir project index provide different levels of detail. A candidate is a lead. Read the source to confirm it.
+
+For a local tool-capable model run `LLM_SYMBRELLA=1 mix phx.server` and select the local provider. This opts into Symbrella evidence for local investigations. The model must support tool calls and have room for their results. Venice authentication, remote usage charges and provider-specific output settings apply only to Venice. For remote use export `VENICE_API_KEY` privately in the server environment and run `LLM_SYMBRELLA=1 bash start-venice.sh` from the default checkout. Remote prompts can include code, diffs and command output.
+
+### Review an implementation
+
+1. Save open buffers. Choose **Implement** for one request. Specify the files in scope and the validation command.
+2. Inspect each proposed diff before choosing **Apply this diff**. Declining closes the review. An approved edit can be undone in the session while the disk contents still match the edit. Keep a Git checkpoint for larger changes.
+3. Check the working directory and each argument before choosing **Run once**. Only run trusted projects. Build scripts run as your user and can access files outside the workspace or use the network. Undo covers reviewed file edits only. It cannot reverse command side effects.
+4. Check the exit status and output. Ask for a smaller task if the request reaches 12 actions or six file edits. Commands have a 120-second limit and show bounded output. Run long batches separately.
+
+For example, ask the assistant to inspect a C# project, propose one change, then request `dotnet build tools/unreal/UnrealInterchange.csproj` from the root. The task tool takes a program and an argument array. It also accepts a relative .NET DLL, Python scripts, and selected test or build commands for Mix, Cargo, Node, npm, Go, CMake, Maven and Gradle. Shell pipelines are unavailable.
+
+### Linux dependencies
+
+Install ripgrep, diffutils, Python 3 and the relevant project SDKs. Complete small Python files use the standard AST parser. To enable structural C# outlines, create a trusted environment outside the inspected project before starting Phoenix.
+
+```bash
+python3 -m venv "$HOME/.local/share/editor-parser"
+export LLM_PARSER_PYTHON="$HOME/.local/share/editor-parser/bin/python"
+"$LLM_PARSER_PYTHON" -m pip install --only-binary=:all: 'tree-sitter>=0.25,<0.26' 'tree-sitter-c-sharp>=0.23,<0.24'
+```
+
+Additional grammar wheels such as `tree-sitter-rust`, `tree-sitter-cpp`, `tree-sitter-javascript` and `tree-sitter-typescript` can be installed in the same environment. Missing parsers and partial file reads fall back to lexical candidates. Outlines do not establish runtime behavior.
 
 ## What This Project Does
 
