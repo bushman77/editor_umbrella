@@ -109,7 +109,8 @@ if config_env() == :prod do
 end
 
 # Remote inference requires explicit opt-in. Never send test data to Venice.
-if config_env() != :test and System.get_env("EDITOR_LLM_PROVIDER") == "venice" do
+if config_env() != :test and
+     (System.get_env("EDITOR_LLM_PROVIDER") == "venice" or System.get_env("VENICE_MODEL") != nil) do
   positive = fn key, default ->
     case Integer.parse(System.get_env(key, default)) do
       {n, ""} when n > 0 -> n
@@ -121,8 +122,11 @@ if config_env() != :test and System.get_env("EDITOR_LLM_PROVIDER") == "venice" d
   output = positive.("VENICE_MAX_OUTPUT", "8192")
   if output * 2 > context, do: raise("Reserve at most half the Venice context for output")
 
+  if System.get_env("EDITOR_LLM_PROVIDER") == "venice" do
+    config :llm, backend: :venice
+  end
+
   config :llm,
-    backend: :venice,
     venice_model: System.get_env("VENICE_MODEL"),
     venice_context: context,
     venice_output: output,
