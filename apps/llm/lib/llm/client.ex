@@ -59,7 +59,11 @@ defmodule Llm.Client do
   def chat_raw(messages, opts \\ []) when is_list(messages) and is_list(opts) do
     if Llm.backend() == :venice do
       payload =
-        %{messages: messages, stream: false, max_tokens: Keyword.get(opts, :max_tokens, do_default_max_tokens())}
+        %{
+          messages: messages,
+          stream: false,
+          max_tokens: Keyword.get(opts, :max_tokens, do_default_max_tokens())
+        }
         |> Map.merge(Map.new(Keyword.take(opts, [:temperature, :top_p, :response_format])))
         |> put_tools(opts)
 
@@ -423,7 +427,10 @@ defmodule Llm.Client do
   end
 
   defp do_default_max_tokens do
-    Llm.Venice.setting(:max_tokens, Application.get_env(:llm, :max_tokens, @default_chat_max_tokens))
+    Llm.Venice.setting(
+      :max_tokens,
+      Application.get_env(:llm, :max_tokens, @default_chat_max_tokens)
+    )
   end
 
   defp base_url do

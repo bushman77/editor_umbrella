@@ -45,6 +45,7 @@ defmodule Llm.EvidenceTest do
       def hidden(), do: Repo.insert(1)
     end
     """
+
     r = Evidence.new(["fake"]) |> read(text) |> Evidence.summary()
     assert r.verified == 0
     assert r.identified == 0
@@ -96,9 +97,20 @@ defmodule Llm.EvidenceTest do
   end
 
   test "real ledger gets automatic leads, no phantom fourth line, and no false completion" do
-    s = %{memory: nil, lines: %{}, sources: [], plan: ["Check persistence"], seen: MapSet.new(),
-          notes: [], checked: %{}, stale: 0, recent: [], overlaps: 0,
-          evidence: Evidence.new(["Check persistence"])}
+    s = %{
+      memory: nil,
+      lines: %{},
+      sources: [],
+      plan: ["Check persistence"],
+      seen: MapSet.new(),
+      notes: [],
+      checked: %{},
+      stale: 0,
+      recent: [],
+      overlaps: 0,
+      evidence: Evidence.new(["Check persistence"])
+    }
+
     msg = %{content: Jason.encode!(%{ok: true, result: page(@source, 1, byte_size(@source))})}
     s = Investigation.advance(s, [%{name: "editor_read_file"}], [%{}, msg])
     assert Evidence.summary(s.evidence).verified == 2

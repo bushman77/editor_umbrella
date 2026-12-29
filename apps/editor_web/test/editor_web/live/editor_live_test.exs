@@ -35,6 +35,7 @@ defmodule EditorWeb.EditorLiveTest do
 
   test "Venice status distinguishes missing credentials from configured access" do
     missing = %{backend: :venice, ready?: false, reason: :missing_venice_api_key}
+
     assert %{label: "Unavailable", detail: "Set VENICE_API_KEY"} =
              EditorWeb.SettingsMenu.status_view(missing)
 

@@ -213,9 +213,15 @@ defmodule Llm do
 
   def select_provider("local") do
     cond do
-      not enabled?() -> {:error, :llm_disabled}
-      backend() == :cpp -> {:ok, :cpp}
-      Process.whereis(LlamaServer) != nil -> {:ok, :http}
+      not enabled?() ->
+        {:error, :llm_disabled}
+
+      backend() == :cpp ->
+        {:ok, :cpp}
+
+      Process.whereis(LlamaServer) != nil ->
+        {:ok, :http}
+
       true ->
         case Supervisor.start_child(Llm.Supervisor, {LlamaServer, []}) do
           {:ok, _pid} -> {:ok, :http}

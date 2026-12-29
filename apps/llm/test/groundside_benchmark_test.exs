@@ -19,9 +19,13 @@ defmodule Llm.GroundsideBenchmarkTest do
       control = Enum.find(ctx.cases, &(&1["id"] == q["id"] <> "_control"))
       assert Groundside.prompt(q) == Groundside.prompt(control)
       assert Groundside.materialize(ctx.files, control) == ctx.files
-      changes = for {path, clean} <- ctx.files,
-                    {a, b} <- Enum.zip(String.split(clean, "\n"), String.split(dirty[path], "\n")),
-                    a != b, do: path
+
+      changes =
+        for {path, clean} <- ctx.files,
+            {a, b} <- Enum.zip(String.split(clean, "\n"), String.split(dirty[path], "\n")),
+            a != b,
+            do: path
+
       assert changes == [hd(q["edit"])]
     end
   end
@@ -39,8 +43,19 @@ defmodule Llm.GroundsideBenchmarkTest do
   end
 
   test "wrong answers cost money and missing prices don't count as free" do
-    row = %{id: "a", passed: true, correct: true, usd: 0.01, priced: true,
-            citations: ["a:1"], matched: 1, answer: "yes", seeded: true, status: :answered}
+    row = %{
+      id: "a",
+      passed: true,
+      correct: true,
+      usd: 0.01,
+      priced: true,
+      citations: ["a:1"],
+      matched: 1,
+      answer: "yes",
+      seeded: true,
+      status: :answered
+    }
+
     miss = %{row | id: "a_control", passed: false, correct: false, seeded: false}
     result = Groundside.summary([row, miss])
     assert result.false_alarms == 1
@@ -51,12 +66,18 @@ defmodule Llm.GroundsideBenchmarkTest do
   end
 
   test "a missing checkout never changes the oracle" do
-    statuses = Groundside.drift(Path.join(System.tmp_dir!(), "absent-#{System.unique_integer([:positive])}"))
+    statuses =
+      Groundside.drift(
+        Path.join(System.tmp_dir!(), "absent-#{System.unique_integer([:positive])}")
+      )
+
     assert map_size(statuses) == 3
     assert Enum.all?(statuses, fn {_, status} -> status == :unavailable end)
   end
 
-  test "presentation differences are accepted but prose and invented citations fail", %{cases: [q | _]} do
+  test "presentation differences are accepted but prose and invented citations fail", %{
+    cases: [q | _]
+  } do
     path = "apps/spacenova/lib/spacenova/story/groundside.ex"
     refs = MapSet.new(["#{path}:12", "#{path}:17"])
     text = "**Answer:** `sol.groundside`\n**Cite:** `#{path}:12`, `#{path}:17`"

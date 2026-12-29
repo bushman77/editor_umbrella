@@ -58,7 +58,10 @@ defmodule Llm.Agent.Runner do
     # which leaves 5888.
     max_tokens =
       request.max_tokens ||
-        Llm.Venice.setting(:max_tokens, Application.get_env(:llm, :max_tokens, @tool_chat_max_tokens))
+        Llm.Venice.setting(
+          :max_tokens,
+          Application.get_env(:llm, :max_tokens, @tool_chat_max_tokens)
+        )
 
     system_message = system_message(root, request.image, can_mutate?(request.policy))
 
@@ -69,8 +72,9 @@ defmodule Llm.Agent.Runner do
     memory_context =
       if investigation(request) &&
            (Llm.Investigation.local_enabled?() or System.get_env("VENICE_V7") == "1"),
-        do: "",
-        else: Llm.Memory.Hook.recall_section(request)
+         do: "",
+         else: Llm.Memory.Hook.recall_section(request)
+
     intent = Llm.Agent.Intent.contract(request.objective, request.selected_file)
 
     history = history_messages(request.conversation_id)
@@ -102,7 +106,11 @@ defmodule Llm.Agent.Runner do
         buffers: open_buffers_wanted_chars(open_buffers),
         related: String.length(related_context),
         memory: String.length(memory_context),
-        snippets: if(investigation(request), do: min(div(prompt_chars, 3), 16_000), else: div(prompt_chars, 3))
+        snippets:
+          if(investigation(request),
+            do: min(div(prompt_chars, 3), 16_000),
+            else: div(prompt_chars, 3)
+          )
       )
 
     history = Llm.ConversationHistory.prompt_messages(history, max_chars: allocation[:history])

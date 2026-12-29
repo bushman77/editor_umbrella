@@ -86,13 +86,15 @@ defmodule Llm.SourceTypes do
   def code?(path), do: Map.has_key?(@code, extension(path))
 
   @spec indexable?(String.t()) :: boolean()
-  def indexable?(path), do: Map.has_key?(@named, Path.basename(path)) or Map.has_key?(@indexed, extension(path))
+  def indexable?(path),
+    do: Map.has_key?(@named, Path.basename(path)) or Map.has_key?(@indexed, extension(path))
 
   @spec search_extensions() :: [String.t()]
   def search_extensions, do: @search
 
   @spec language(String.t(), String.t()) :: String.t()
-  def language(path, default \\ "text"), do: Map.get(@named, Path.basename(path)) || Map.get(@indexed, extension(path), default)
+  def language(path, default \\ "text"),
+    do: Map.get(@named, Path.basename(path)) || Map.get(@indexed, extension(path), default)
 
   defp extension(path), do: path |> Path.extname() |> String.downcase()
 end

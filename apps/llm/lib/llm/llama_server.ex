@@ -33,7 +33,7 @@ defmodule Llm.LlamaServer do
   @default_max_tokens 16_384
   @default_batch_size 2_048
   @default_micro_batch_size 512
-  @default_startup_wait_ms 30_000
+  @default_startup_wait_ms 180_000
   @default_poll_interval_ms 500
   @default_tcp_connect_timeout_ms 1_000
 

@@ -13,11 +13,12 @@ defmodule Llm.Evaluation.Groundside do
 
   @spec load!() :: {map(), [map()]}
   def load! do
-    files = Map.new(@paths, fn {path, hash} ->
-      body = File.read!(Path.join(@dir, Path.basename(path) <> ".txt"))
-      if digest(body) != hash, do: raise("Fixture changed: #{path}")
-      {path, body}
-    end)
+    files =
+      Map.new(@paths, fn {path, hash} ->
+        body = File.read!(Path.join(@dir, Path.basename(path) <> ".txt"))
+        if digest(body) != hash, do: raise("Fixture changed: #{path}")
+        {path, body}
+      end)
 
     cases = File.read!(Path.join(@dir, "cases.json")) |> Jason.decode!()
     ids = Enum.map(cases, & &1["id"])
@@ -25,11 +26,13 @@ defmodule Llm.Evaluation.Groundside do
 
     for q <- cases do
       snapshot = materialize(files, q)
+
       for [path, a, b] <- q["refs"] do
         lines = String.split(Map.fetch!(snapshot, path), "\n")
         unless a >= 1 and b >= a and b <= length(lines), do: raise("Invalid anchor in #{q["id"]}")
       end
     end
+
     {files, cases}
   end
 
@@ -41,22 +44,26 @@ defmodule Llm.Evaluation.Groundside do
       true = grade(q, text, MapSet.new(refs)).passed
       false = grade(q, text, MapSet.new()).passed
       false = grade(q, "ANSWER UNKNOWN\nCITE #{Enum.join(refs, " ")}", MapSet.new(refs)).passed
+
       if q["edit"] do
         control = Enum.find(cases, &(&1["id"] == q["id"] <> "_control"))
         true = control["prompt"] == q["prompt"] and control["answer"] != q["answer"]
         true = materialize(files, control) == files and materialize(files, q) != files
       end
     end
+
     :ok
   end
 
   @spec drift(binary()) :: map()
   def drift(root) do
     Map.new(@paths, fn {p, sha} ->
-      result = case File.read(Path.join(root, p)) do
-        {:ok, data} -> if digest(data) == sha, do: :same, else: :different
-        {:error, _} -> :unavailable
-      end
+      result =
+        case File.read(Path.join(root, p)) do
+          {:ok, data} -> if digest(data) == sha, do: :same, else: :different
+          {:error, _} -> :unavailable
+        end
+
       {p, result}
     end)
   end
@@ -65,11 +72,15 @@ defmodule Llm.Evaluation.Groundside do
 
   @spec materialize(map(), map()) :: map()
   def materialize(files, %{"edit" => nil}), do: files
+
   def materialize(files, %{"edit" => [path, n, old, new]}) do
     Map.update!(files, path, fn body ->
       lines = String.split(body, "\n")
       line = Enum.fetch!(lines, n - 1)
-      unless length(:binary.matches(line, old)) == 1, do: raise("Invalid mutation at #{path}:#{n}")
+
+      unless length(:binary.matches(line, old)) == 1,
+        do: raise("Invalid mutation at #{path}:#{n}")
+
       List.replace_at(lines, n - 1, String.replace(line, old, new)) |> Enum.join("\n")
     end)
   end
@@ -95,9 +106,12 @@ defmodule Llm.Evaluation.Groundside do
       cond do
         String.contains?(q["prompt"], "name/arity") ->
           "Use a bare function name and arity like run/2. Omit the module prefix."
+
         String.contains?(q["prompt"], "atom") ->
           "Give just the atom name without a colon, quotes or explanation."
-        true -> ""
+
+        true ->
+          ""
       end
 
     Enum.join([q["prompt"], instruction, format], " ") |> String.trim()
@@ -120,33 +134,74 @@ defmodule Llm.Evaluation.Groundside do
   def grade(q, text, seen) do
     text = text |> String.trim() |> String.replace("\r\n", "\n")
     text = Regex.replace(~r/\A```(?:text|plaintext)?\n([^\n]+\n[^\n]+)\n```\z/i, text, "\\1")
-    text = Regex.replace(~r/^(?:\*\*)?(ANSWER|CITE):?(?:\*\*)?:?[ \t]+/mi, text, fn _, label ->
-      String.upcase(label) <> " "
-    end)
+
+    text =
+      Regex.replace(~r/^(?:\*\*)?(ANSWER|CITE):?(?:\*\*)?:?[ \t]+/mi, text, fn _, label ->
+        String.upcase(label) <> " "
+      end)
+
     case Regex.run(~r/\AANSWER ([^\n]+)\nCITE ([^\n]+)\z/, text) do
       [_, answer, locations] ->
-        refs = locations |> String.split() |> Enum.map(fn token ->
-          token |> String.trim_trailing(",") |> String.trim("`") |> String.replace_prefix("./", "")
-        end) |> Enum.uniq()
+        refs =
+          locations
+          |> String.split()
+          |> Enum.map(fn token ->
+            token
+            |> String.trim_trailing(",")
+            |> String.trim("`")
+            |> String.replace_prefix("./", "")
+          end)
+          |> Enum.uniq()
+
         expected = q["refs"]
+
         hits = fn [file, first, last], token ->
           Enum.any?(first..last, fn n -> token == "#{file}:#{n}" end)
         end
-        valid = Enum.filter(refs, fn ref ->
-          MapSet.member?(seen, ref) and Enum.any?(expected, &hits.(&1, ref))
-        end)
+
+        valid =
+          Enum.filter(refs, fn ref ->
+            MapSet.member?(seen, ref) and Enum.any?(expected, &hits.(&1, ref))
+          end)
+
         missing = Enum.reject(expected, fn range -> Enum.any?(valid, &hits.(range, &1)) end)
         cited = length(valid) == length(refs) and missing == []
-        actual = answer |> String.trim() |> String.trim("`") |> String.trim_leading(":") |> String.replace(", ", ",")
+
+        actual =
+          answer
+          |> String.trim()
+          |> String.trim("`")
+          |> String.trim_leading(":")
+          |> String.replace(", ", ",")
+
         correct = actual == q["answer"]
-        %{correct: correct, cited: cited, passed: correct and cited, answer: actual,
-          citations: refs, matched: length(valid), status: :answered,
-          required_groups: length(expected), missing_groups: missing, rejected_citations: refs -- valid}
+
+        %{
+          correct: correct,
+          cited: cited,
+          passed: correct and cited,
+          answer: actual,
+          citations: refs,
+          matched: length(valid),
+          status: :answered,
+          required_groups: length(expected),
+          missing_groups: missing,
+          rejected_citations: refs -- valid
+        }
 
       _ ->
-        %{correct: false, cited: false, passed: false, answer: nil,
-          citations: [], matched: 0, status: :invalid_format,
-          required_groups: length(q["refs"]), missing_groups: q["refs"], rejected_citations: []}
+        %{
+          correct: false,
+          cited: false,
+          passed: false,
+          answer: nil,
+          citations: [],
+          matched: 0,
+          status: :invalid_format,
+          required_groups: length(q["refs"]),
+          missing_groups: q["refs"],
+          rejected_citations: []
+        }
     end
   end
 
@@ -157,16 +212,22 @@ defmodule Llm.Evaluation.Groundside do
     known = Enum.all?(rows, & &1.priced)
     controls = Enum.filter(rows, &String.ends_with?(&1.id, "_control"))
     defects = Enum.filter(rows, & &1.seeded)
+
     %{
       status_counts: Enum.frequencies_by(rows, & &1.status),
       scorable: Enum.count(rows, &(&1.status == :answered)),
-      attempted: length(rows), passed: passed, correct_answers: Enum.count(rows, & &1.correct),
+      attempted: length(rows),
+      passed: passed,
+      correct_answers: Enum.count(rows, & &1.correct),
       valid_citations: Enum.sum(Enum.map(rows, & &1.matched)),
       submitted_citations: Enum.sum(Enum.map(rows, &length(&1.citations))),
-      seeded_defects: length(defects), supported_detections: Enum.count(defects, & &1.passed),
-      controls: length(controls), false_alarms: Enum.count(controls, &(&1.answer == "yes")),
+      seeded_defects: length(defects),
+      supported_detections: Enum.count(defects, & &1.passed),
+      controls: length(controls),
+      false_alarms: Enum.count(controls, &(&1.answer == "yes")),
       errors_or_invalid: Enum.count(rows, &(&1.status != :answered)),
-      reported_usd: usd, costs_complete: known,
+      reported_usd: usd,
+      costs_complete: known,
       usd_per_pass: if(known and passed > 0, do: usd / passed, else: nil)
     }
   end

@@ -3,15 +3,19 @@ defmodule Llm.GroundsideProbeTest do
   alias Llm.Evaluation.{Groundside, Probe}
 
   setup do
-    settings = for k <- [:backend, :enabled, :venice_model, :venice_post, :venice_limit_cents],
-      do: {k, Application.fetch_env(:llm, k)}
-    env = for k <- ~w(VENICE_API_KEY VENICE_SYMBRELLA VENICE_BONSAI_PORT LLM_TOOL_WORKSPACE_ROOT),
-      do: {k, System.get_env(k)}
+    settings =
+      for k <- [:backend, :enabled, :venice_model, :venice_post, :venice_limit_cents],
+          do: {k, Application.fetch_env(:llm, k)}
+
+    env =
+      for k <- ~w(VENICE_API_KEY VENICE_SYMBRELLA VENICE_BONSAI_PORT LLM_TOOL_WORKSPACE_ROOT),
+          do: {k, System.get_env(k)}
 
     on_exit(fn ->
       for {k, v} <- env do
         if v, do: System.put_env(k, v), else: System.delete_env(k)
       end
+
       for {k, v} <- settings do
         case v do
           {:ok, value} -> Application.put_env(:llm, k, value)
@@ -48,10 +52,15 @@ defmodule Llm.GroundsideProbeTest do
         %{"role" => "assistant", "content" => nil, "tool_calls" => [call]}
       end
 
-    {:ok, %{status: 200, body: %{
-      "choices" => [%{"message" => message}], "cost" => %{"usd" => 0.001},
-      "usage" => %{"prompt_tokens" => 100, "completion_tokens" => 20}
-    }}}
+    {:ok,
+     %{
+       status: 200,
+       body: %{
+         "choices" => [%{"message" => message}],
+         "cost" => %{"usd" => 0.001},
+         "usage" => %{"prompt_tokens" => 100, "completion_tokens" => 20}
+       }
+     }}
   end
 
   test "two mock requests read evidence, score the answer, meter cost and remove the copy", ctx do
@@ -87,9 +96,18 @@ defmodule Llm.GroundsideProbeTest do
   test "malformed answer reports shape without saving its content", ctx do
     Application.put_env(:llm, :venice_post, fn _, _ ->
       message = %{"role" => "assistant", "content" => "A prose response"}
-      {:ok, %{status: 200, body: %{"choices" => [%{"message" => message}],
-              "cost" => %{"usd" => 0.001}, "usage" => %{"prompt_tokens" => 10, "completion_tokens" => 3}}}}
+
+      {:ok,
+       %{
+         status: 200,
+         body: %{
+           "choices" => [%{"message" => message}],
+           "cost" => %{"usd" => 0.001},
+           "usage" => %{"prompt_tokens" => 10, "completion_tokens" => 3}
+         }
+       }}
     end)
+
     row = Probe.run(ctx.files, ctx.q, 0.25)
     assert row.status == :invalid_format
     assert row.response_shape.lines == 1

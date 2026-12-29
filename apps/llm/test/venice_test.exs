@@ -3,8 +3,17 @@ defmodule Llm.VeniceTest do
 
   setup do
     key = System.get_env("VENICE_API_KEY")
-    keys = [:backend, :enabled, :venice_model, :venice_post,
-            :venice_context, :venice_output, :venice_limit_cents]
+
+    keys = [
+      :backend,
+      :enabled,
+      :venice_model,
+      :venice_post,
+      :venice_context,
+      :venice_output,
+      :venice_limit_cents
+    ]
+
     original = for k <- keys, do: {k, Application.fetch_env(:llm, k)}
 
     on_exit(fn ->
@@ -82,17 +91,21 @@ defmodule Llm.VeniceTest do
 
     :ok = :logger.set_module_level(Llm.VeniceRun, :info)
 
-    log = ExUnit.CaptureLog.capture_log([level: :info], fn ->
-      Llm.VeniceRun.track(fn ->
-        body = %{"usage" => %{"prompt_tokens" => 20, "completion_tokens" => 3},
-                 "cost" => %{"usd" => 0.001}}
-        Llm.VeniceRun.record(body)
-        for _ <- 1..2, do: Llm.VeniceRun.tool("editor_read_file", %{"path" => "sample"})
-        Llm.VeniceRun.compacted()
-        Llm.VeniceRun.finalizing(24)
-        Llm.VeniceRun.record(body)
+    log =
+      ExUnit.CaptureLog.capture_log([level: :info], fn ->
+        Llm.VeniceRun.track(fn ->
+          body = %{
+            "usage" => %{"prompt_tokens" => 20, "completion_tokens" => 3},
+            "cost" => %{"usd" => 0.001}
+          }
+
+          Llm.VeniceRun.record(body)
+          for _ <- 1..2, do: Llm.VeniceRun.tool("editor_read_file", %{"path" => "sample"})
+          Llm.VeniceRun.compacted()
+          Llm.VeniceRun.finalizing(24)
+          Llm.VeniceRun.record(body)
+        end)
       end)
-    end)
 
     assert log =~ "requests=2 tools=2 repeated_reads=1"
     assert log =~ "compactions=1 input=40 output=6"
@@ -103,6 +116,7 @@ defmodule Llm.VeniceTest do
   test "no local runtime or local tokenizer is needed" do
     assert Llm.ready?()
     refute Llm.TokenCount.exact_available?()
+
     refute Enum.any?(Llm.Application.child_specs(), fn {mod, _} ->
              mod in [Llm.LlamaServer, Llm.CppModel]
            end)

@@ -5,10 +5,13 @@ defmodule Llm.ReviewIntegrity do
   """
 
   @topics [
-    {~r/architectur|umbrella/i, ~r/\b(apps_path:|use Mix\.Project|use Phoenix\.|Supervisor\.start_link)/},
+    {~r/architectur|umbrella/i,
+     ~r/\b(apps_path:|use Mix\.Project|use Phoenix\.|Supervisor\.start_link)/},
     {~r/modules?/i, ~r/^defmodule\s/},
-    {~r/entry points?|boot|startup/i, ~r/^(def start\(|mod:|use (Application|Phoenix.Endpoint)|plug .*Router)/},
-    {~r/incomplete|unimplemented|gaps?|stubs?/i, ~r/\b(TODO|FIXME|not implemented|not yet|unsupported|pending|stub|not ported|unimplemented)\b/i}
+    {~r/entry points?|boot|startup/i,
+     ~r/^(def start\(|mod:|use (Application|Phoenix.Endpoint)|plug .*Router)/},
+    {~r/incomplete|unimplemented|gaps?|stubs?/i,
+     ~r/\b(TODO|FIXME|not implemented|not yet|unsupported|pending|stub|not ported|unimplemented)\b/i}
   ]
 
   @spec leads(map()) :: list()
@@ -17,6 +20,7 @@ defmodule Llm.ReviewIntegrity do
 
     for {topic, id} <- Enum.with_index(s.plan, 1) do
       patterns = for {question, pattern} <- @topics, Regex.match?(question, topic), do: pattern
+
       locations =
         rows
         |> Enum.filter(fn [p, n, line] ->
@@ -26,6 +30,7 @@ defmodule Llm.ReviewIntegrity do
         |> Enum.uniq_by(&hd/1)
         |> Enum.take(3)
         |> Enum.map(fn [p, n, _] -> [p, n] end)
+
       [id, locations]
     end
   end
@@ -36,13 +41,19 @@ defmodule Llm.ReviewIntegrity do
       for {i, fact} <- Enum.sort(s.checked) do
         path = fact["path"]
         n = fact["line"]
+
         source =
           cond do
             Enum.any?(s.sources, fn [p, a, b, _] ->
               p == path and is_integer(b) and n >= a and n <= b
-            end) -> "tool read"
-            Enum.any?(s.preflight, fn [p, first, _] -> p == path and first == n end) -> "local scan"
-            true -> "rechecked source"
+            end) ->
+              "tool read"
+
+            Enum.any?(s.preflight, fn [p, first, _] -> p == path and first == n end) ->
+              "local scan"
+
+            true ->
+              "rechecked source"
           end
 
         "- Objective #{i} · #{source} · `#{path}:#{n}`"
@@ -77,6 +88,7 @@ defmodule Llm.ReviewIntegrity do
     ]
 
     warnings = for {pattern, message} <- flags, Regex.match?(pattern, answer), do: "- " <> message
+
     case warnings do
       [] -> ""
       warnings -> "\n\n### Claims to check\n\n" <> Enum.join(warnings, "\n")

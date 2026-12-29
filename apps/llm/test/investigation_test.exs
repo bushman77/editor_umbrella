@@ -21,14 +21,21 @@ defmodule Llm.InvestigationTest do
   end
 
   defp record(opts, quote) do
-    args = %{"objective" => 1, "path" => "counter.ex", "line" => 2,
-             "quote" => quote, "finding" => "Uses a process"}
+    args = %{
+      "objective" => 1,
+      "path" => "counter.ex",
+      "line" => 2,
+      "quote" => quote,
+      "finding" => "Uses a process"
+    }
+
     Investigation.execute(%{name: "record_evidence", arguments: args}, opts, fn _ -> flunk() end)
   end
 
   test "plan excludes citation instructions and limits advertised tools", %{opts: opts} do
     assert opts[:ledger].plan == ["Review the counter."]
     assert Enum.map(opts[:tools], & &1.function.name) == ["editor_read_file", "record_evidence"]
+
     for name <- ~w(editor_write_file editor_git_diff mix_run) do
       assert %{ok: false} = Investigation.execute(%{name: name}, opts, fn _ -> flunk() end)
     end
@@ -55,13 +62,23 @@ defmodule Llm.InvestigationTest do
   end
 
   test "partial final lines cannot serve as evidence", %{opts: opts, state: s} do
-    s = observe(s, "editor_read_file", %{path: "counter.ex", start_line: 2,
-                  content: "use GenServer", truncated: true})
+    s =
+      observe(s, "editor_read_file", %{
+        path: "counter.ex",
+        start_line: 2,
+        content: "use GenServer",
+        truncated: true
+      })
+
     assert %{ok: false} = record(Keyword.put(opts, :ledger, s), "use GenServer")
   end
 
   test "three unproductive rounds trigger synthesis, fresh evidence resets it", %{state: s} do
-    s = Enum.reduce(1..3, s, fn _, acc -> observe(acc, "editor_search_workspace", %{matches: []}) end)
+    s =
+      Enum.reduce(1..3, s, fn _, acc ->
+        observe(acc, "editor_search_workspace", %{matches: []})
+      end)
+
     assert Investigation.stop(s) == :no_progress
     refute Investigation.stop(read(s, 1, "def run, do: :ok"))
   end
@@ -96,8 +113,11 @@ defmodule Llm.InvestigationTest do
   test "both the stop and final no-tool request work in the real loop" do
     assert {:ok, "Insufficient evidence."} =
              Llm.ToolLoop.run([%{role: "user", content: "Review counter"}],
-               client: FakeClient, tools: [], investigate: "Review counter",
-               max_tool_rounds: 8, token_counter: &Llm.Budget.estimate_tokens/1
+               client: FakeClient,
+               tools: [],
+               investigate: "Review counter",
+               max_tool_rounds: 8,
+               token_counter: &Llm.Budget.estimate_tokens/1
              )
 
     assert_received :round
@@ -120,7 +140,11 @@ defmodule Llm.InvestigationTest do
   end
 
   test "visible truncated output remains available and marked incomplete" do
-    Process.put(:forced_result, {:ok, %{content: "Partial finding", finish_reason: "length", tool_calls: []}})
+    Process.put(
+      :forced_result,
+      {:ok, %{content: "Partial finding", finish_reason: "length", tool_calls: []}}
+    )
+
     assert {:ok, text} = run_stalled()
     assert text =~ "Incomplete review"
     assert text =~ "Partial finding"
@@ -131,7 +155,10 @@ defmodule Llm.InvestigationTest do
     old = System.get_env("VENICE_FINAL_MAX_OUTPUT")
 
     on_exit(fn ->
-      if old, do: System.put_env("VENICE_FINAL_MAX_OUTPUT", old), else: System.delete_env("VENICE_FINAL_MAX_OUTPUT")
+      if old,
+        do: System.put_env("VENICE_FINAL_MAX_OUTPUT", old),
+        else: System.delete_env("VENICE_FINAL_MAX_OUTPUT")
+
       case backend do
         {:ok, value} -> Application.put_env(:llm, :backend, value)
         :error -> Application.delete_env(:llm, :backend)
@@ -146,8 +173,12 @@ defmodule Llm.InvestigationTest do
 
   defp run_stalled do
     Llm.ToolLoop.run([%{role: "user", content: "Review counter"}],
-      client: FakeClient, tools: [], investigate: "Review counter",
-      max_tokens: 1024, max_tool_rounds: 8, token_counter: &Llm.Budget.estimate_tokens/1
+      client: FakeClient,
+      tools: [],
+      investigate: "Review counter",
+      max_tokens: 1024,
+      max_tool_rounds: 8,
+      token_counter: &Llm.Budget.estimate_tokens/1
     )
   end
 end

@@ -47,9 +47,14 @@ defmodule Llm.Venice do
           Llm.VeniceRun.record(body)
           {:ok, body}
 
-        {:ok, %{status: 200}} -> {:error, :invalid_venice_response}
-        {:ok, %{status: status}} -> {:error, {:venice_http_error, status}}
-        {:error, _} -> {:error, :venice_transport_error}
+        {:ok, %{status: 200}} ->
+          {:error, :invalid_venice_response}
+
+        {:ok, %{status: status}} ->
+          {:error, {:venice_http_error, status}}
+
+        {:error, _} ->
+          {:error, :venice_transport_error}
       end
     end
   rescue

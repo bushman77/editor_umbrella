@@ -35,13 +35,19 @@ defmodule Llm.SourceMemory do
       |> Enum.take(12)
 
     recalled = Enum.flat_map(candidates, fn {_, row} -> restore(root, row) end)
-    Logger.info("Symbrella candidates=#{length(candidates)} recalled=#{length(recalled)} " <>
-      "unavailable_or_changed=#{length(candidates) - length(recalled)}")
+
+    Logger.info(
+      "Symbrella candidates=#{length(candidates)} recalled=#{length(recalled)} " <>
+        "unavailable_or_changed=#{length(candidates) - length(recalled)}"
+    )
+
     %{state | recalled: recalled}
   end
 
   defp branch(root) do
-    case System.cmd("git", ["-C", root, "rev-parse", "--abbrev-ref", "HEAD"], stderr_to_stdout: true) do
+    case System.cmd("git", ["-C", root, "rev-parse", "--abbrev-ref", "HEAD"],
+           stderr_to_stdout: true
+         ) do
       {name, 0} -> String.trim(name)
       _ -> "workspace"
     end
@@ -69,7 +75,13 @@ defmodule Llm.SourceMemory do
   defp valid?(_, _), do: false
 
   defp restore(root, %{"path" => path, "line" => n, "hash" => expected}) do
-    args = %{"root" => root, "path" => path, "start_line" => n, "end_line" => n, "max_bytes" => 4096}
+    args = %{
+      "root" => root,
+      "path" => path,
+      "start_line" => n,
+      "end_line" => n,
+      "max_bytes" => 4096
+    }
 
     with {:ok, %{path: ^path, start_line: ^n, content: text}} <-
            Llm.ToolRouter.call("editor_read_file", args),
@@ -86,6 +98,7 @@ defmodule Llm.SourceMemory do
 
   @spec tick(map() | nil) :: map() | nil
   def tick(nil), do: nil
+
   def tick(m) do
     now = m.round + 1
     %{m | round: now, items: WorkingMemory.decay(m.items, now, 5), recalled: []}
@@ -93,6 +106,7 @@ defmodule Llm.SourceMemory do
 
   @spec admit(map() | nil, binary(), pos_integer(), binary()) :: map() | nil
   def admit(nil, _, _, _), do: nil
+
   def admit(m, path, n, line) do
     id = {path, n}
     old = Enum.reject(m.items, &(&1.id == id and &1.payload.line != line))
@@ -101,12 +115,16 @@ defmodule Llm.SourceMemory do
 
     if byte_size(line) in 5..400 and (declaration or relevance > 0) do
       score = min(1.0, 0.08 + relevance * 3 + if(declaration, do: 0.12, else: 0.0))
-      item = WorkingMemory.normalize(%{id: id, source: :editor, line: line, score: score}, m.round)
+
+      item =
+        WorkingMemory.normalize(%{id: id, source: :editor, line: line, score: score}, m.round)
+
       items =
         old
         |> WorkingMemory.upsert(item, %{merge_duplicates?: true})
         |> rank()
         |> WorkingMemory.trim(@capacity)
+
       %{m | items: items}
     else
       %{m | items: old}
@@ -114,15 +132,23 @@ defmodule Llm.SourceMemory do
   end
 
   defp rank(items) do
-    Enum.sort_by(items, fn item ->
-      Scoring.relevance_first_score(item.score, item.activation / item.score, 0.45)
-    end, :desc)
+    Enum.sort_by(
+      items,
+      fn item ->
+        Scoring.relevance_first_score(item.score, item.activation / item.score, 0.45)
+      end,
+      :desc
+    )
   end
 
   @spec excerpts(map() | nil) :: list()
   def excerpts(nil), do: []
+
   def excerpts(m) do
-    m.items |> rank() |> Enum.take(20) |> Enum.map(fn item ->
+    m.items
+    |> rank()
+    |> Enum.take(20)
+    |> Enum.map(fn item ->
       {path, n} = item.id
       [path, n, item.payload.line]
     end)
@@ -140,12 +166,15 @@ defmodule Llm.SourceMemory do
   @spec save(map() | nil) :: :ok
   def save(nil), do: :ok
   def save(%{items: []}), do: :ok
+
   def save(m) do
     now = System.system_time(:millisecond)
-    added = for item <- rank(m.items) do
-      {path, n} = item.id
-      %{"path" => path, "line" => n, "hash" => hash(item.payload.line), "at" => now}
-    end
+
+    added =
+      for item <- rank(m.items) do
+        {path, n} = item.id
+        %{"path" => path, "line" => n, "hash" => hash(item.payload.line), "at" => now}
+      end
 
     :global.trans({{__MODULE__, m.file}, self()}, fn ->
       rows =
@@ -157,6 +186,7 @@ defmodule Llm.SourceMemory do
 
       File.mkdir_p!(Path.dirname(m.file))
       tmp = m.file <> "." <> Base.encode16(:crypto.strong_rand_bytes(10))
+
       try do
         File.write!(tmp, "", [:exclusive])
         File.chmod!(tmp, 0o600)
@@ -168,6 +198,7 @@ defmodule Llm.SourceMemory do
 
       Logger.info("Symbrella retained=#{length(added)} indexed=#{length(rows)}")
     end)
+
     :ok
   rescue
     _ ->

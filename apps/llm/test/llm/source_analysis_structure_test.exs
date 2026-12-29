@@ -247,8 +247,14 @@ defmodule Llm.SourceAnalysisStructureTest do
     assert [%{name: "fresh_fun_" <> _}] = analysis.symbols
     assert after_count == before
 
-    for name <- ["Elixir.Atomless#{unique}.Mod#{unique}", "Atomless#{unique}", "Mod#{unique}",
-                 "fresh_fun_#{unique}", "fresh_arg_#{unique}", "fresh_atom_#{unique}"] do
+    for name <- [
+          "Elixir.Atomless#{unique}.Mod#{unique}",
+          "Atomless#{unique}",
+          "Mod#{unique}",
+          "fresh_fun_#{unique}",
+          "fresh_arg_#{unique}",
+          "fresh_atom_#{unique}"
+        ] do
       assert_raise ArgumentError, fn -> String.to_existing_atom(name) end
     end
   end

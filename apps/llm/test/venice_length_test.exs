@@ -15,8 +15,10 @@ defmodule Llm.VeniceLengthTest do
 
   setup do
     backend = Application.fetch_env(:llm, :backend)
-    env = for key <- ~w(VENICE_RECOVER_LENGTH VENICE_FINAL_MAX_OUTPUT VENICE_BONSAI_PORT),
-              do: {key, System.get_env(key)}
+
+    env =
+      for key <- ~w(VENICE_RECOVER_LENGTH VENICE_FINAL_MAX_OUTPUT VENICE_BONSAI_PORT),
+          do: {key, System.get_env(key)}
 
     on_exit(fn ->
       for {key, value} <- env do
@@ -38,8 +40,12 @@ defmodule Llm.VeniceLengthTest do
 
   defp review do
     Llm.ToolLoop.run([%{role: "user", content: "Review counter"}],
-      client: Client, tools: [], investigate: "Review counter", max_tokens: 1024,
-      max_tool_rounds: 6, token_counter: &Llm.Budget.estimate_tokens/1
+      client: Client,
+      tools: [],
+      investigate: "Review counter",
+      max_tokens: 1024,
+      max_tool_rounds: 6,
+      token_counter: &Llm.Budget.estimate_tokens/1
     )
   end
 

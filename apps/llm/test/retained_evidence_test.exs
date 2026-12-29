@@ -4,13 +4,32 @@ defmodule Llm.RetainedEvidenceTest do
   alias Llm.Evaluation.Groundside
 
   defp state(question) do
-    %{plan: [question], lines: %{}, notes: [], recent: [], sources: [], checked: %{},
-      memory: nil, evidence: SymbrellaCore.Evidence.new([question]), v6: true,
-      retention: RetainedEvidence.new([question]), overlaps: 0, seen: MapSet.new(), stale: 0}
+    %{
+      plan: [question],
+      lines: %{},
+      notes: [],
+      recent: [],
+      sources: [],
+      checked: %{},
+      memory: nil,
+      evidence: SymbrellaCore.Evidence.new([question]),
+      v6: true,
+      retention: RetainedEvidence.new([question]),
+      overlaps: 0,
+      seen: MapSet.new(),
+      stale: 0
+    }
   end
 
   defp read(s, path, text, truncated \\ false) do
-    page = %{path: path, start_line: 1, content: text, byte_size: byte_size(text), truncated: truncated}
+    page = %{
+      path: path,
+      start_line: 1,
+      content: text,
+      byte_size: byte_size(text),
+      truncated: truncated
+    }
+
     msg = %{role: "tool", content: Jason.encode!(%{ok: true, result: page})}
     Investigation.advance(s, [%{name: "editor_read_file"}], [%{role: "assistant"}, msg])
   end
@@ -20,10 +39,19 @@ defmodule Llm.RetainedEvidenceTest do
 
     for id <- ~w(groundside_008 groundside_010 groundside_015) do
       q = Enum.find(cases, &(&1["id"] == id))
-      s = files |> Enum.sort() |> Enum.reduce(state(q["prompt"]), fn {path, text}, acc ->
-        if String.contains?(path, "groundside"), do: read(acc, path, text), else: acc
-      end)
-      s = Enum.reduce(1..4, s, fn i, acc -> read(acc, "other#{i}.ex", "defmodule Other do\nend\n") end)
+
+      s =
+        files
+        |> Enum.sort()
+        |> Enum.reduce(state(q["prompt"]), fn {path, text}, acc ->
+          if String.contains?(path, "groundside"), do: read(acc, path, text), else: acc
+        end)
+
+      s =
+        Enum.reduce(1..4, s, fn i, acc ->
+          read(acc, "other#{i}.ex", "defmodule Other do\nend\n")
+        end)
+
       assert length(s.recent) == 1
       assert s.checked == %{}
       [%{content: text}] = Investigation.guide([], ledger: s)
@@ -49,7 +77,10 @@ defmodule Llm.RetainedEvidenceTest do
   end
 
   test "unseen rows and changed hashes cannot be selected" do
-    store = RetainedEvidence.new(["Inspect order"]) |> RetainedEvidence.admit("a.ex", [{"def order(x), do: x", 2}])
+    store =
+      RetainedEvidence.new(["Inspect order"])
+      |> RetainedEvidence.admit("a.ex", [{"def order(x), do: x", 2}])
+
     assert RetainedEvidence.select(store, %{}).selected == []
     assert RetainedEvidence.select(store, %{{"a.ex", 2} => "other"}).selected == []
   end

@@ -162,7 +162,10 @@ defmodule EditorWeb.EditorLlm do
       max_tokens:
         Llm.Venice.setting(
           :max_tokens,
-          min(@tool_chat_max_tokens, Application.get_env(:llm, :max_tokens, @tool_chat_max_tokens))
+          min(
+            @tool_chat_max_tokens,
+            Application.get_env(:llm, :max_tokens, @tool_chat_max_tokens)
+          )
         )
     }
 

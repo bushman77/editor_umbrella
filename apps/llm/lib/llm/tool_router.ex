@@ -507,7 +507,8 @@ defmodule Llm.ToolRouter do
         type: "function",
         function: %{
           name: "editor_workspace_languages",
-          description: "Count languages and locate build manifests in a workspace or subdirectory. Counts cover one page.",
+          description:
+            "Count languages and locate build manifests in a workspace or subdirectory. Counts cover one page.",
           parameters: %{
             type: "object",
             properties: %{
@@ -523,7 +524,8 @@ defmodule Llm.ToolRouter do
         type: "function",
         function: %{
           name: "editor_source_outline",
-          description: "List declarations and available syntax symbols, imports and calls for a source file. Verify with editor_read_file before citing.",
+          description:
+            "List declarations and available syntax symbols, imports and calls for a source file. Verify with editor_read_file before citing.",
           parameters: %{
             type: "object",
             properties: %{
@@ -940,16 +942,24 @@ defmodule Llm.ToolRouter do
     with {:ok, page} <- call("editor_list_files", query) do
       paths = Enum.map(page.files, & &1.path)
       known = Enum.filter(paths, &Llm.SourceTypes.indexable?/1)
-      manifests = Enum.filter(paths, fn path ->
-        Path.basename(path) in ~w(mix.exs package.json pyproject.toml requirements.txt Cargo.toml
-          CMakeLists.txt Makefile Dockerfile go.mod pom.xml build.gradle build.gradle.kts Gemfile) or
-          String.ends_with?(String.downcase(path), ~w(.csproj .fsproj .sln .uproject))
-      end)
 
-      {:ok, %{languages: Enum.frequencies_by(known, &Llm.SourceTypes.language/1),
-              files_scanned: length(paths), unclassified: length(paths) - length(known),
-              manifests: Enum.take(manifests, 32), manifest_count: length(manifests),
-              truncated: page.truncated, next_entry: page.next_entry}}
+      manifests =
+        Enum.filter(paths, fn path ->
+          Path.basename(path) in ~w(mix.exs package.json pyproject.toml requirements.txt Cargo.toml
+          CMakeLists.txt Makefile Dockerfile go.mod pom.xml build.gradle build.gradle.kts Gemfile) or
+            String.ends_with?(String.downcase(path), ~w(.csproj .fsproj .sln .uproject))
+        end)
+
+      {:ok,
+       %{
+         languages: Enum.frequencies_by(known, &Llm.SourceTypes.language/1),
+         files_scanned: length(paths),
+         unclassified: length(paths) - length(known),
+         manifests: Enum.take(manifests, 32),
+         manifest_count: length(manifests),
+         truncated: page.truncated,
+         next_entry: page.next_entry
+       }}
     end
   end
 
@@ -962,6 +972,7 @@ defmodule Llm.ToolRouter do
          true <- String.valid?(page.content) do
       lines = String.split(page.content, "\n")
       lines = if page.truncated, do: Enum.drop(lines, -1), else: lines
+
       hits =
         lines
         |> Enum.with_index(page.start_line)
@@ -969,13 +980,25 @@ defmodule Llm.ToolRouter do
         |> Enum.take(41)
 
       next = if length(hits) > 40, do: elem(List.last(hits), 1), else: page.next_line
-      candidates = for {line, n} <- Enum.take(hits, 40), do: %{line: n, preview: String.trim(line)}
-      result = %{path: page.path, language: Llm.SourceTypes.language(page.path), candidates: candidates,
-                 next_line: next, truncated: page.truncated or length(hits) > 40}
+
+      candidates =
+        for {line, n} <- Enum.take(hits, 40), do: %{line: n, preview: String.trim(line)}
+
+      result = %{
+        path: page.path,
+        language: Llm.SourceTypes.language(page.path),
+        candidates: candidates,
+        next_line: next,
+        truncated: page.truncated or length(hits) > 40
+      }
+
       {:ok, Map.merge(result, parsed_outline(page))}
     else
-      false -> {:error, %{error: "unsupported_source", message: "Expected a recognized UTF-8 code file"}}
-      error -> error
+      false ->
+        {:error, %{error: "unsupported_source", message: "Expected a recognized UTF-8 code file"}}
+
+      error ->
+        error
     end
   end
 
@@ -2002,6 +2025,7 @@ defmodule Llm.ToolRouter do
 
   defp file_extension_allowed?(path, extensions) do
     ext = Path.extname(path)
+
     ext in extensions or String.downcase(ext) in extensions or
       (extensions == Llm.SourceTypes.search_extensions() and Llm.SourceTypes.indexable?(path))
   end
@@ -2017,13 +2041,22 @@ defmodule Llm.ToolRouter do
     if language != "elixir" and Path.type(interpreter) == :absolute and
          File.regular?(helper) and File.regular?(interpreter) do
       args = ["-I", helper, language, Integer.to_string(byte_size(page.content))]
-      port = Port.open({:spawn_executable, String.to_charlist(interpreter)}, [
-        :binary, :exit_status, :use_stdio, :hide, {:args, Enum.map(args, &String.to_charlist/1)}
-      ])
+
+      port =
+        Port.open({:spawn_executable, String.to_charlist(interpreter)}, [
+          :binary,
+          :exit_status,
+          :use_stdio,
+          :hide,
+          {:args, Enum.map(args, &String.to_charlist/1)}
+        ])
+
       try do
         Port.command(port, page.content)
+
         with {:ok, json} <- outline_output(port, ""),
-             {:ok, %{"parser" => parser, "symbols" => symbols}} when is_list(symbols) <- Jason.decode(json) do
+             {:ok, %{"parser" => parser, "symbols" => symbols}} when is_list(symbols) <-
+               Jason.decode(json) do
           %{parser: parser, symbols: Enum.take(symbols, 80)}
         else
           _ -> fallback
@@ -2037,14 +2070,19 @@ defmodule Llm.ToolRouter do
   rescue
     _ -> %{parser: "lexical", symbols: []}
   end
+
   defp parsed_outline(_), do: %{parser: "lexical", symbols: []}
 
   defp outline_output(port, acc) do
     receive do
       {^port, {:data, chunk}} when byte_size(acc) + byte_size(chunk) <= 65_536 ->
         outline_output(port, acc <> chunk)
-      {^port, {:exit_status, 0}} -> {:ok, acc}
-      {^port, _} -> :error
+
+      {^port, {:exit_status, 0}} ->
+        {:ok, acc}
+
+      {^port, _} ->
+        :error
     after
       3000 -> :error
     end
@@ -2052,14 +2090,20 @@ defmodule Llm.ToolRouter do
 
   defp declaration_candidate?(raw) when byte_size(raw) <= 240 do
     line = String.trim(raw)
-    declaration = ~r/^(?:(?:export|default|async|pub|public|protected|private|internal|static|sealed|abstract|partial|virtual|override|inline|extern|unsafe|final)\s+)*(?:class|record|namespace|struct|interface|enum|defmodule|defp?|fn|func|function|trait|impl|type|module|object|fun|sub|CREATE\s+(?:TABLE|VIEW|FUNCTION))\b/i
+
+    declaration =
+      ~r/^(?:(?:export|default|async|pub|public|protected|private|internal|static|sealed|abstract|partial|virtual|override|inline|extern|unsafe|final)\s+)*(?:class|record|namespace|struct|interface|enum|defmodule|defp?|fn|func|function|trait|impl|type|module|object|fun|sub|CREATE\s+(?:TABLE|VIEW|FUNCTION))\b/i
+
     method = ~r/^(?:[A-Za-z_][\w.:<>?,\[\]*&]*\s+){1,8}[A-Za-z_][\w:]*\s*\(/
-    not Regex.match?(~r/^(?:return|throw|new|if|for|while|using|await)\b|password|api[_-]?key|bearer\s|secret|token\s*[:=]/i, line) and
+
+    not Regex.match?(
+      ~r/^(?:return|throw|new|if|for|while|using|await)\b|password|api[_-]?key|bearer\s|secret|token\s*[:=]/i,
+      line
+    ) and
       (Regex.match?(declaration, line) or Regex.match?(method, line))
   end
 
   defp declaration_candidate?(_), do: false
-
 
   defp search_extensions([]), do: Llm.SourceTypes.search_extensions()
   defp search_extensions(extensions), do: extensions

@@ -6,12 +6,15 @@ defmodule Llm.WorkspaceActionsTest do
 
   defp outline(root, path, code) do
     File.write!(Path.join(root, path), code)
+
     ToolRouter.with_workspace_root(root, fn ->
       ToolRouter.call("editor_source_outline", %{"root" => root, "path" => path})
     end)
   end
 
-  test "Python outline parses without executing and falls back on malformed input", %{tmp_dir: root} do
+  test "Python outline parses without executing and falls back on malformed input", %{
+    tmp_dir: root
+  } do
     source = "raise RuntimeError()\nasync def preview():\n    return build()\n"
     assert {:ok, %{parser: "python-ast", symbols: symbols}} = outline(root, "pages.py", source)
     assert %{"kind" => "AsyncFunctionDef", "name" => "preview", "line" => 2} in symbols
@@ -21,6 +24,7 @@ defmodule Llm.WorkspaceActionsTest do
   test "C# outline recognizes declarations and calls with the installed grammar", %{tmp_dir: root} do
     source = "class Mesh {\n public void Export() { Glb.Write(); }\n}\n"
     assert {:ok, result} = outline(root, "Mesh.cs", source)
+
     if result.parser != "lexical" or System.get_env("CI_TEST_CSHARP") == "1" do
       assert result.parser == "tree-sitter-csharp"
       assert %{"kind" => "method_declaration", "name" => "Export", "line" => 2} in result.symbols
@@ -33,13 +37,19 @@ defmodule Llm.WorkspaceActionsTest do
   defp start_action(root, name, args) do
     owner = self()
     ref = make_ref()
-    task = Task.async(fn ->
-      WorkspaceActions.review(owner, ref, root, fn ->
-        tools = WorkspaceActions.tools(ToolRouter.tools())
-        call = %{name: name, arguments: Map.put(args, "root", root)}
-        Investigation.execute(call, [tools: tools], fn _ -> flunk("unexpected direct dispatch") end)
+
+    task =
+      Task.async(fn ->
+        WorkspaceActions.review(owner, ref, root, fn ->
+          tools = WorkspaceActions.tools(ToolRouter.tools())
+          call = %{name: name, arguments: Map.put(args, "root", root)}
+
+          Investigation.execute(call, [tools: tools], fn _ ->
+            flunk("unexpected direct dispatch")
+          end)
+        end)
       end)
-    end)
+
     {ref, task}
   end
 
@@ -60,10 +70,18 @@ defmodule Llm.WorkspaceActionsTest do
     WorkspaceActions.review(self(), make_ref(), root, fn ->
       tools = WorkspaceActions.tools(ToolRouter.tools())
       assert Enum.any?(tools, &(&1.function.name == "editor_project_task"))
-      refute Enum.any?(tools, &(&1.function.name in ~w(editor_delete_path editor_move_path mix_run)))
+
+      refute Enum.any?(
+               tools,
+               &(&1.function.name in ~w(editor_delete_path editor_move_path mix_run))
+             )
+
       call = %{name: "editor_project_task", arguments: %{}}
-      assert %{ok: false} = Investigation.execute(call, [tools: tools, read_only: true], fn _ -> flunk() end)
+
+      assert %{ok: false} =
+               Investigation.execute(call, [tools: tools, read_only: true], fn _ -> flunk() end)
     end)
+
     refute WorkspaceActions.active?()
   end
 
@@ -88,9 +106,13 @@ defmodule Llm.WorkspaceActionsTest do
 
   test "changed or declined writes are never applied", %{tmp_dir: root} do
     path = Path.join(root, "a.cs")
+
     for decision <- [:deny, :allow] do
       File.write!(path, "initial")
-      {ref, task} = start_action(root, "editor_write_file", %{"path" => "a.cs", "content" => "new"})
+
+      {ref, task} =
+        start_action(root, "editor_write_file", %{"path" => "a.cs", "content" => "new"})
+
       assert_receive {:review_request, ^ref, pid, id, :edit, ^root, _}, 3000
       File.write!(path, "external")
       send(pid, {:review_decision, id, decision})
@@ -101,10 +123,12 @@ defmodule Llm.WorkspaceActionsTest do
 
   test "rejects traversal and symlinks", %{tmp_dir: root} do
     File.ln_s!("missing", Path.join(root, "link"))
+
     for name <- ["../outside", "/tmp/example", "link", ".git/config"] do
       {_, task} = start_action(root, "editor_write_file", %{"path" => name, "content" => "new"})
       assert %{ok: false} = Task.await(task)
     end
+
     refute_received {:review_request, _, _, _, _, _, _}
   end
 

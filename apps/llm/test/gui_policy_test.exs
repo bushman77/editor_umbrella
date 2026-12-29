@@ -14,8 +14,11 @@ defmodule Llm.GuiPolicyTest do
                Investigation.execute(%{name: name}, opts, fn _ -> flunk("unexpected dispatch") end)
     end
 
-    assert %{ok: true} = Investigation.execute(%{name: "editor_read_file"}, opts, fn _ -> %{ok: true} end)
-    assert %{ok: true} = Investigation.execute(%{name: "editor_write_file"}, [], fn _ -> %{ok: true} end)
+    assert %{ok: true} =
+             Investigation.execute(%{name: "editor_read_file"}, opts, fn _ -> %{ok: true} end)
+
+    assert %{ok: true} =
+             Investigation.execute(%{name: "editor_write_file"}, [], fn _ -> %{ok: true} end)
   end
 
   test "a ledger enforces policy even without an explicit read-only option" do

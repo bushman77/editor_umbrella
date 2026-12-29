@@ -292,7 +292,8 @@ defmodule EditorWeb.SettingsMenu do
   defp fetch_status(provider) do
     Llm.with_backend(provider, &Llm.status/0) |> Map.put(:backend, provider)
   catch
-    :exit, _reason -> %{backend: provider, enabled?: true, ready?: false, error: :status_unavailable}
+    :exit, _reason ->
+      %{backend: provider, enabled?: true, ready?: false, error: :status_unavailable}
   end
 
   defp form(params, errors) do
@@ -353,7 +354,9 @@ defmodule EditorWeb.SettingsMenu do
     do: %{label: "Configured", tone: :success, detail: "Connection checked on request"}
 
   def status_view(%{backend: :venice, reason: reason}) do
-    detail = if reason == :missing_venice_api_key, do: "Set VENICE_API_KEY", else: "Set VENICE_MODEL"
+    detail =
+      if reason == :missing_venice_api_key, do: "Set VENICE_API_KEY", else: "Set VENICE_MODEL"
+
     %{label: "Unavailable", tone: :warning, detail: detail}
   end
 
@@ -466,8 +469,8 @@ defmodule EditorWeb.SettingsMenu do
               type="button"
               phx-click="select_provider"
               phx-value-provider={key}
-              aria-pressed={to_string((key == "venice") == (@provider == :venice))}
-              disabled={@busy or @restarting? or ((key == "venice") == (@provider == :venice))}
+              aria-pressed={to_string(key == "venice" == (@provider == :venice))}
+              disabled={@busy or @restarting? or key == "venice" == (@provider == :venice)}
               class="btn btn-outline btn-sm flex-1"
             >
               {label}

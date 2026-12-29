@@ -1,7 +1,12 @@
 defmodule Llm.ReviewCitations do
   @moduledoc "Recognize explicit locations only. Never infer a file from a preceding sentence."
 
-  @ref ~r/([a-zA-Z0-9_.\/-]+\.[a-zA-Z0-9]+)`?[ \t]*(?::[ \t]*|(?:\([ \t]*)?lines?[ \t]+)~?(\d{1,8}\b(?:[ \t]*[-–][ \t]*\d{1,8}\b)?(?:[ \t]*,[ \t]*\d{1,8}\b(?:[ \t]*[-–][ \t]*\d{1,8}\b)?)*)/iu
+  @extensions ~w(ex exs erl hrl cs fs fsx py rs js jsx mjs cjs ts tsx c h cc cpp hpp go java kt kts scala rb php swift sh bash sql html htm css scss json jsonc toml yaml yml xml md markdown heex eex mix lock txt conf ini csproj fsproj sln)
+  @extension_pattern Enum.join(@extensions, "|")
+  @ref Regex.compile!(
+         "([a-zA-Z0-9_./-]+\\.(?:#{@extension_pattern}))`?[ \\t]*(?::[ \\t]*|(?:\\([ \\t]*)?lines?[ \\t]+)~?(\\d{1,8}\\b(?:[ \\t]*[-–][ \\t]*\\d{1,8}\\b)?(?:[ \\t]*,[ \\t]*\\d{1,8}\\b(?:[ \\t]*[-–][ \\t]*\\d{1,8}\\b)?)*)",
+         "iu"
+       )
 
   @spec scan(String.t()) :: [[String.t()]]
   def scan(text) do
@@ -19,7 +24,10 @@ defmodule Llm.ReviewCitations do
     |> String.split("\n")
     |> Enum.reduce(state.checked, fn row, checked ->
       with [_, id, path, number, raw] <-
-             Regex.run(~r/^\s*(?:- )?\[O([1-8])\]\s+`?([\w.\/-]+):([1-9]\d{0,7})`?\s*\|\s*(.+)$/u, row),
+             Regex.run(
+               ~r/^\s*(?:- )?\[O([1-8])\]\s+`?([\w.\/-]+):([1-9]\d{0,7})`?\s*\|\s*(.+)$/u,
+               row
+             ),
            i = String.to_integer(id),
            true <- i <= length(state.plan) and not Map.has_key?(checked, i),
            n = String.to_integer(number),

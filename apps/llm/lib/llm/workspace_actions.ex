@@ -27,8 +27,17 @@ defmodule Llm.WorkspaceActions do
   @spec review(pid(), reference(), String.t(), (-> result)) :: result when result: var
   def review(owner, ref, root, fun) do
     monitor = Process.monitor(owner)
-    Process.put(__MODULE__, %{owner: owner, ref: ref, root: Path.expand(root), monitor: monitor,
-                             actions: 0, edits: 0, stopped: false})
+
+    Process.put(__MODULE__, %{
+      owner: owner,
+      ref: ref,
+      root: Path.expand(root),
+      monitor: monitor,
+      actions: 0,
+      edits: 0,
+      stopped: false
+    })
+
     try do
       fun.()
     after
@@ -48,7 +57,8 @@ defmodule Llm.WorkspaceActions do
         type: "function",
         function: %{
           name: @task,
-          description: "Request approval for a build, test or diagnostic at workspace root with literal argv, e.g. dotnet build project.csproj, dotnet path/tool.dll probe, python3 -m pytest, npm run build or cargo check. No shell. Check exit_status and termination.",
+          description:
+            "Request approval for a build, test or diagnostic at workspace root with literal argv, e.g. dotnet build project.csproj, dotnet path/tool.dll probe, python3 -m pytest, npm run build or cargo check. No shell. Check exit_status and termination.",
           parameters: %{
             type: "object",
             properties: %{
@@ -59,6 +69,7 @@ defmodule Llm.WorkspaceActions do
           }
         }
       }
+
       edits = Enum.filter(tools, &(&1.function.name in @edit))
       [schema] ++ edits ++ Llm.Investigation.read_tools(tools)
     else
@@ -70,19 +81,33 @@ defmodule Llm.WorkspaceActions do
   def execute(%{name: name, arguments: args} = call, opts, run) do
     s = Process.get(__MODULE__)
     offered = opts[:tools] || []
+
     cond do
-      not is_map(s) or s.stopped -> denied(:review_closed)
-      not Llm.ToolRouter.allowed_workspace?(s.root) -> denied(:workspace_denied)
-      not Enum.any?(offered, &(&1.function.name == name)) -> denied(:unavailable)
+      not is_map(s) or s.stopped ->
+        denied(:review_closed)
+
+      not Llm.ToolRouter.allowed_workspace?(s.root) ->
+        denied(:workspace_denied)
+
+      not Enum.any?(offered, &(&1.function.name == name)) ->
+        denied(:unavailable)
+
       name not in @edit and name != @task ->
         if Enum.any?(Llm.Investigation.read_tools(offered), &(&1.function.name == name)),
-          do: run.(call), else: denied(:unavailable)
-      s.actions >= @max_actions -> denied(:action_limit)
-      name in @edit and s.edits >= @max_edits -> denied(:edit_limit)
+          do: run.(call),
+          else: denied(:unavailable)
+
+      s.actions >= @max_actions ->
+        denied(:action_limit)
+
+      name in @edit and s.edits >= @max_edits ->
+        denied(:edit_limit)
+
       true ->
         Process.put(__MODULE__, %{s | actions: s.actions + 1})
         Llm.VeniceRun.tool(name, %{})
         result = if name == @task, do: task(s, args), else: edit(s, name, args)
+
         case result do
           {:ok, value} -> %{ok: true, result: value}
           {:error, reason} -> denied(reason)
@@ -98,6 +123,7 @@ defmodule Llm.WorkspaceActions do
     id = Base.url_encode64(:crypto.strong_rand_bytes(18), padding: false)
     monitor = s.monitor
     send(s.owner, {:review_request, s.ref, self(), id, kind, s.root, details})
+
     receive do
       {:review_decision, ^id, :allow} -> {:ok, id}
       {:review_decision, ^id, :deny} -> stop(s, :declined)
@@ -115,16 +141,23 @@ defmodule Llm.WorkspaceActions do
 
   @spec command?(term(), term()) :: boolean()
   def command?(program, [first | _] = args) when is_map_key(@commands, program) do
-    length(args) <= 48 and Enum.all?(args, fn arg ->
-      is_binary(arg) and byte_size(arg) in 1..1024 and String.valid?(arg) and
-        not Regex.match?(~r/[\x00-\x1f\x7f\x{202a}-\x{202e}\x{2066}-\x{2069}]/u, arg)
-    end) and allowed?(program, first, args)
+    length(args) <= 48 and
+      Enum.all?(args, fn arg ->
+        is_binary(arg) and byte_size(arg) in 1..1024 and String.valid?(arg) and
+          not Regex.match?(~r/[\x00-\x1f\x7f\x{202a}-\x{202e}\x{2066}-\x{2069}]/u, arg)
+      end) and allowed?(program, first, args)
   end
+
   def command?(_, _), do: false
 
-  defp allowed?("python3", "-m", [_, mod | _]), do: mod in ~w(pytest unittest compileall py_compile)
+  defp allowed?("python3", "-m", [_, mod | _]),
+    do: mod in ~w(pytest unittest compileall py_compile)
+
   defp allowed?("python3", first, _), do: local_file?(first, ".py")
-  defp allowed?("dotnet", first, _), do: first in ~w(build test run publish) or local_file?(first, ".dll")
+
+  defp allowed?("dotnet", first, _),
+    do: first in ~w(build test run publish) or local_file?(first, ".dll")
+
   defp allowed?(program, first, _), do: first in Map.fetch!(@commands, program)
 
   defp local_file?(path, ext) do
@@ -139,10 +172,17 @@ defmodule Llm.WorkspaceActions do
          {:ok, id} <- approve(s, :command, Jason.encode!([executable | args], pretty: true)),
          true <- Llm.ToolRouter.allowed_workspace?(s.root) do
       script = Application.app_dir(:llm, "priv/project_task.py")
-      port = Port.open({:spawn_executable, ~c"/usr/bin/python3"}, [
-        :binary, :exit_status, :use_stdio, :hide, {:cd, String.to_charlist(s.root)},
-        {:args, Enum.map(["-I", script, "120", executable | args], &String.to_charlist/1)}
-      ])
+
+      port =
+        Port.open({:spawn_executable, ~c"/usr/bin/python3"}, [
+          :binary,
+          :exit_status,
+          :use_stdio,
+          :hide,
+          {:cd, String.to_charlist(s.root)},
+          {:args, Enum.map(["-I", script, "120", executable | args], &String.to_charlist/1)}
+        ])
+
       try do
         collect(port, s, id, "", false)
       after
@@ -155,25 +195,36 @@ defmodule Llm.WorkspaceActions do
       error -> error
     end
   end
+
   defp task(_, _), do: {:error, :invalid_command}
 
   defp collect(port, s, id, data, cancelled) do
     monitor = s.monitor
+
     receive do
       {^port, {:data, chunk}} when byte_size(data) + byte_size(chunk) <= 200_000 ->
         collect(port, s, id, data <> chunk, cancelled)
+
       {^port, {:exit_status, 0}} ->
         case Jason.decode(data) do
           {:ok, %{"termination" => reason, "exit_status" => code} = result} ->
             send(s.owner, {:task_result, s.ref, result})
-            if cancelled or reason == "cancelled", do: stop(s, :cancelled),
+
+            if cancelled or reason == "cancelled",
+              do: stop(s, :cancelled),
               else: {:ok, Map.put(result, "passed", code == 0 and reason == "exited")}
-          _ -> {:error, :invalid_worker_output}
+
+          _ ->
+            {:error, :invalid_worker_output}
         end
-      {^port, _} -> {:error, :worker_failed}
+
+      {^port, _} ->
+        {:error, :worker_failed}
+
       {:review_decision, ^id, :deny} ->
         Port.command(port, "cancel")
         collect(port, s, id, data, true)
+
       {:DOWN, ^monitor, :process, _, _} ->
         Port.command(port, "cancel")
         stop(s, :session_closed)
@@ -190,7 +241,13 @@ defmodule Llm.WorkspaceActions do
          {:ok, diff} <- preview(before.body || "", content),
          {:ok, _id} <- approve(s, :edit, Jason.encode!(path) <> "\n" <> diff),
          :ok <- replace(s.root, path, before, content) do
-      undo = %{root: s.root, path: path, original: before.body, current: %{before | body: content}}
+      undo = %{
+        root: s.root,
+        path: path,
+        original: before.body,
+        current: %{before | body: content}
+      }
+
       Process.put(__MODULE__, %{s | actions: s.actions + 1, edits: s.edits + 1})
       send(s.owner, {:edit_applied, s.ref, undo})
       {:ok, %{path: path, bytes_written: byte_size(content), validation: "pending"}}
@@ -199,20 +256,29 @@ defmodule Llm.WorkspaceActions do
       error -> error
     end
   end
+
   defp edit(_, _, _), do: {:error, :invalid_edit}
 
   defp change("editor_write_file", %{"content" => text}, _), do: {:ok, text}
+
   defp change("editor_patch_file", %{"search" => from, "replace" => to} = args, %{body: body})
        when is_binary(body) and is_binary(from) and from != "" and is_binary(to) do
     all = args["all"] == true
+
     case :binary.matches(body, from) do
-      [] -> {:error, :search_text_not_found}
-      [_, _ | _] when not all -> {:error, :ambiguous_search_use_more_context}
+      [] ->
+        {:error, :search_text_not_found}
+
+      [_, _ | _] when not all ->
+        {:error, :ambiguous_search_use_more_context}
+
       matches ->
         if byte_size(body) + length(matches) * (byte_size(to) - byte_size(from)) <= @max_size,
-          do: {:ok, String.replace(body, from, to, global: all)}, else: {:error, :edit_too_large}
+          do: {:ok, String.replace(body, from, to, global: all)},
+          else: {:error, :edit_too_large}
     end
   end
+
   defp change(_, _, _), do: {:error, :invalid_edit}
 
   defp text?(body) do
@@ -222,13 +288,16 @@ defmodule Llm.WorkspaceActions do
 
   defp resolve(root, path) when is_binary(path) and path != "" do
     parts = Path.split(path)
+
     with true <- Llm.ToolRouter.allowed_workspace?(root),
          true <- Path.type(path) == :relative,
          true <- Enum.all?(parts, &(&1 not in ~w(. .. .git .ssh .env .github))),
          {:ok, %{type: :directory}} <- File.lstat(root) do
       {parents, [base]} = Enum.split(parts, -1)
+
       Enum.reduce_while(parents, {:ok, root}, fn part, {:ok, dir} ->
         next = Path.join(dir, part)
+
         case File.lstat(next) do
           {:ok, %{type: :directory}} -> {:cont, {:ok, next}}
           _ -> {:halt, {:error, :unsafe_or_missing_parent}}
@@ -242,17 +311,23 @@ defmodule Llm.WorkspaceActions do
       _ -> {:error, :unsafe_path}
     end
   end
+
   defp resolve(_, _), do: {:error, :unsafe_path}
 
   defp snapshot(path) do
     case File.lstat(path) do
-      {:error, :enoent} -> {:ok, %{body: nil, mode: 0o644}}
+      {:error, :enoent} ->
+        {:ok, %{body: nil, mode: 0o644}}
+
       {:ok, %{type: :regular, size: size, mode: mode, links: 1}} when size <= @max_size ->
         with {:ok, body} <- File.read(path) do
-          if text?(body), do: {:ok, %{body: body, mode: Bitwise.band(mode, 0o777)}},
+          if text?(body),
+            do: {:ok, %{body: body, mode: Bitwise.band(mode, 0o777)}},
             else: {:error, :invalid_text}
         end
-      _ -> {:error, :unsafe_or_large_file}
+
+      _ ->
+        {:error, :unsafe_or_large_file}
     end
   end
 
@@ -260,6 +335,7 @@ defmodule Llm.WorkspaceActions do
 
   defp preview(old, new) do
     dir = Path.join(System.tmp_dir!(), "editor-preview-" <> nonce())
+
     with :ok <- File.mkdir(dir) do
       try do
         with :ok <- File.chmod(dir, 0o700),
@@ -290,6 +366,7 @@ defmodule Llm.WorkspaceActions do
         File.rm(target)
       else
         temp = Path.join(Path.dirname(target), ".editor-" <> nonce())
+
         try do
           with :ok <- File.write(temp, content, [:exclusive]),
                :ok <- File.chmod(temp, expected.mode),

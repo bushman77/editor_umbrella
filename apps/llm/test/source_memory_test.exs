@@ -40,9 +40,11 @@ defmodule Llm.SourceMemoryTest do
     m = recall(ctx.root, ctx.cache, "flight")
     m = SourceMemory.admit(m, "flight.ex", 1, "def flight, do: :old")
     m = SourceMemory.admit(m, "flight.ex", 1, "def flight, do: :new")
-    m = Enum.reduce(2..200, m, fn n, state ->
-      SourceMemory.admit(state, "other.ex", n, "def helper_#{n}(), do: :ok")
-    end)
+
+    m =
+      Enum.reduce(2..200, m, fn n, state ->
+        SourceMemory.admit(state, "other.ex", n, "def helper_#{n}(), do: :ok")
+      end)
 
     assert length(m.items) == 96
     assert length(SourceMemory.excerpts(m)) == 20

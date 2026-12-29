@@ -391,7 +391,12 @@ defmodule EditorWeb.EditorLive do
         cond do
           decision == "allow" and not running and kind == :edit and socket.assigns.dirty? ->
             send(pid, {:review_decision, id, :deny})
-            {:noreply, assign(socket, review_action: nil, action_note: "Save your open changes before editing.")}
+
+            {:noreply,
+             assign(socket,
+               review_action: nil,
+               action_note: "Save your open changes before editing."
+             )}
 
           decision == "allow" and not running ->
             send(pid, {:review_decision, id, :allow})
@@ -403,16 +408,19 @@ defmodule EditorWeb.EditorLive do
             note = if running, do: "Cancellation requested.", else: "Action declined."
             {:noreply, assign(socket, review_action: nil, action_note: note)}
 
-          true -> {:noreply, socket}
+          true ->
+            {:noreply, socket}
         end
 
-      _ -> {:noreply, socket}
+      _ ->
+        {:noreply, socket}
     end
   end
 
   def handle_event("undo_agent_edit", %{"id" => id}, socket) do
     case socket.assigns.agent_undo do
-      [%{id: ^id} = undo | rest] when not socket.assigns.llm_loading? and not socket.assigns.dirty? ->
+      [%{id: ^id} = undo | rest]
+      when not socket.assigns.llm_loading? and not socket.assigns.dirty? ->
         if undo.root == (Editor.ProjectRoot.find(socket.assigns.cwd) || socket.assigns.cwd) do
           case Llm.WorkspaceActions.rollback(undo) do
             :ok ->
@@ -422,13 +430,16 @@ defmodule EditorWeb.EditorLive do
                |> refresh_agent_file(undo, undo.original)}
 
             {:error, reason} ->
-              {:noreply, assign(socket, :action_note, "Undo refused (#{reason}). Disk content preserved.")}
+              {:noreply,
+               assign(socket, :action_note, "Undo refused (#{reason}). Disk content preserved.")}
           end
         else
-          {:noreply, assign(socket, :action_note, "Return to the original workspace before undoing.")}
+          {:noreply,
+           assign(socket, :action_note, "Return to the original workspace before undoing.")}
         end
 
-      _ -> {:noreply, socket}
+      _ ->
+        {:noreply, socket}
     end
   end
 
@@ -466,6 +477,7 @@ defmodule EditorWeb.EditorLive do
          Llm.with_backend(provider, fn ->
            Llm.VeniceRun.watch(owner, ref, fn ->
              run = fn -> EditorLlm.tool_agent_chat(request_assigns, question, image) end
+
              if mode == "implement" do
                root = Editor.ProjectRoot.find(request_assigns.cwd) || request_assigns.cwd
                Llm.WorkspaceActions.review(owner, ref, root, run)
@@ -770,7 +782,16 @@ defmodule EditorWeb.EditorLive do
   def handle_info({:review_request, ref, pid, id, kind, root, details}, socket) do
     if socket.assigns.llm_run_ref == ref and socket.assigns.llm_loading? and
          socket.assigns.llm_modal_open? and is_nil(socket.assigns.review_action) do
-      action = %{id: id, worker: pid, ref: ref, kind: kind, root: root, details: details, running: false}
+      action = %{
+        id: id,
+        worker: pid,
+        ref: ref,
+        kind: kind,
+        root: root,
+        details: details,
+        running: false
+      }
+
       {:noreply, assign(socket, :review_action, action)}
     else
       send(pid, {:review_decision, id, :deny})
@@ -780,7 +801,8 @@ defmodule EditorWeb.EditorLive do
 
   def handle_info({:review_done, ref}, socket) do
     if socket.assigns.llm_run_ref == ref,
-      do: {:noreply, assign(socket, :review_action, nil)}, else: {:noreply, socket}
+      do: {:noreply, assign(socket, :review_action, nil)},
+      else: {:noreply, socket}
   end
 
   def handle_info({:task_result, ref, result}, socket) do
@@ -794,10 +816,14 @@ defmodule EditorWeb.EditorLive do
   def handle_info({:edit_applied, ref, undo}, socket) do
     if socket.assigns.llm_run_ref == ref do
       item = Map.put(undo, :id, Integer.to_string(System.unique_integer([:positive])))
+
       {:noreply,
        socket
-       |> assign(agent_undo: Enum.take([item | socket.assigns.agent_undo], 6),
-                 action_note: "Applied #{undo.path}. Validation pending.", project_result: nil)
+       |> assign(
+         agent_undo: Enum.take([item | socket.assigns.agent_undo], 6),
+         action_note: "Applied #{undo.path}. Validation pending.",
+         project_result: nil
+       )
        |> refresh_agent_file(undo, undo.current.body)}
     else
       {:noreply, socket}
@@ -1665,13 +1691,22 @@ defmodule EditorWeb.EditorLive do
                 <div class="shrink-0 space-y-1 px-4 py-2 text-xs" id="llm-controls">
                   <div :if={!@llm_loading?} class="flex flex-wrap items-center gap-2">
                     <button
-                      :for={{mode, label} <- [{"investigate", "Investigate"}, {"plan", "Plan"}, {"implement", "Implement"}]}
+                      :for={
+                        {mode, label} <- [
+                          {"investigate", "Investigate"},
+                          {"plan", "Plan"},
+                          {"implement", "Implement"}
+                        ]
+                      }
                       type="button"
                       id={"llm-mode-" <> mode}
                       phx-click="llm_mode"
                       phx-value-mode={mode}
                       aria-pressed={to_string(@llm_mode == mode)}
-                      class={["llm-crt-button rounded px-2 py-1", @llm_mode == mode && "font-bold underline"]}
+                      class={[
+                        "llm-crt-button rounded px-2 py-1",
+                        @llm_mode == mode && "font-bold underline"
+                      ]}
                     >
                       {label}
                     </button>
@@ -1682,7 +1717,10 @@ defmodule EditorWeb.EditorLive do
                   </div>
                   <div :if={@action_note} id="agent-action-note" role="status">{@action_note}</div>
                   <%= if @review_action do %>
-                    <section id="agent-approval" class="my-2 space-y-2 rounded border border-amber-500 p-3">
+                    <section
+                      id="agent-approval"
+                      class="my-2 space-y-2 rounded border border-amber-500 p-3"
+                    >
                       <strong class="text-amber-400">
                         {cond do
                           @review_action.running -> "Running project command · 120s limit"
@@ -1697,13 +1735,25 @@ defmodule EditorWeb.EditorLive do
                       </p>
                       <pre dir="ltr" class="max-h-[28dvh] overflow-auto whitespace-pre text-xs">{@review_action.details}</pre>
                       <div class="flex gap-2">
-                        <button :if={!@review_action.running} id="approve-agent-action" type="button"
-                          class="llm-crt-button rounded px-3 py-1" phx-click="review_action"
-                          phx-value-id={@review_action.id} phx-value-decision="allow">
+                        <button
+                          :if={!@review_action.running}
+                          id="approve-agent-action"
+                          type="button"
+                          class="llm-crt-button rounded px-3 py-1"
+                          phx-click="review_action"
+                          phx-value-id={@review_action.id}
+                          phx-value-decision="allow"
+                        >
                           {if @review_action.kind == :edit, do: "Apply this diff", else: "Run once"}
                         </button>
-                        <button id="deny-agent-action" type="button" class="llm-crt-button rounded px-3 py-1"
-                          phx-click="review_action" phx-value-id={@review_action.id} phx-value-decision="deny">
+                        <button
+                          id="deny-agent-action"
+                          type="button"
+                          class="llm-crt-button rounded px-3 py-1"
+                          phx-click="review_action"
+                          phx-value-id={@review_action.id}
+                          phx-value-decision="deny"
+                        >
                           {if @review_action.running, do: "Cancel command", else: "Decline"}
                         </button>
                       </div>
@@ -1711,14 +1761,22 @@ defmodule EditorWeb.EditorLive do
                   <% end %>
                   <details :if={@project_result && !@review_action} id="project-task-result">
                     <summary class="cursor-pointer">
-                      Last command · {@project_result["termination"]} · exit {inspect(@project_result["exit_status"])}
+                      Last command · {@project_result["termination"]} · exit {inspect(
+                        @project_result["exit_status"]
+                      )}
                       {if @project_result["truncated"], do: " · output truncated"}
                     </summary>
                     <pre class="max-h-[22dvh] overflow-auto whitespace-pre-wrap">{@project_result["output"]}</pre>
                   </details>
-                  <button :if={@agent_undo != [] and not @llm_loading?} id="undo-agent-edit"
-                    class="llm-crt-button rounded px-2 py-1" type="button" disabled={@dirty?}
-                    phx-click="undo_agent_edit" phx-value-id={hd(@agent_undo).id}>
+                  <button
+                    :if={@agent_undo != [] and not @llm_loading?}
+                    id="undo-agent-edit"
+                    class="llm-crt-button rounded px-2 py-1"
+                    type="button"
+                    disabled={@dirty?}
+                    phx-click="undo_agent_edit"
+                    phx-value-id={hd(@agent_undo).id}
+                  >
                     Undo last edit · {hd(@agent_undo).path}
                   </button>
                   <div :if={@llm_stats[:mode]} id="llm-run-stats" class="llm-crt-muted">
@@ -1731,21 +1789,23 @@ defmodule EditorWeb.EditorLive do
                     </span>
                     <span :if={@llm_stats[:objectives]}>
                       · {if @llm_stats.evidence, do: "Symbrella evidence", else: "Basic investigation"}
-                      <span :if={@llm_stats[:retention]}>V7.5 · {@llm_stats.retained_count} retained lines</span>
-                      <span :if={@llm_stats[:v6] && !@llm_stats[:retention]}>{if @llm_stats[:preflight], do: "V7.2", else: "V6"}</span>
+                      <span :if={@llm_stats[:retention]}>
+                        V7.5 · {@llm_stats.retained_count} retained lines
+                      </span>
+                      <span :if={@llm_stats[:v6] && !@llm_stats[:retention]}>
+                        {if @llm_stats[:preflight], do: "V7.2", else: "V6"}
+                      </span>
                       <span :if={@llm_stats[:v6]}>· {@llm_stats.reduced} compacted reads</span>
                       · {@llm_stats.quotes}/{@llm_stats.objectives} objectives with quotes
                       <span :if={@llm_stats[:preflight]}>
-                        · {@llm_stats[:attempts] || 0} checkpoint calls, {@llm_stats[:rejected] || 0} rejected,
-                        {@llm_stats[:final_quotes] || 0} added from final text
+                        · {@llm_stats[:attempts] || 0} checkpoint calls, {@llm_stats[:rejected] || 0} rejected, {@llm_stats[
+                          :final_quotes
+                        ] || 0} added from final text
                       </span>
                     </span>
                     <span :if={@llm_stats[:preflight]} id="llm-index-stats">
                       · Local scan {@llm_stats.preflight.files} files
-                      · Index {@llm_stats.preflight.queries} symbol queries,
-                      {@llm_stats.preflight.hits} candidates, {@llm_stats.preflight.misses} misses,
-                      {@llm_stats.preflight.errors} errors, {@llm_stats.preflight.refs} reference leads,
-                      {@llm_stats.preflight.agreements} matches, {@llm_stats.preflight.mismatches} possible mismatches
+                      · Index {@llm_stats.preflight.queries} symbol queries, {@llm_stats.preflight.hits} candidates, {@llm_stats.preflight.misses} misses, {@llm_stats.preflight.errors} errors, {@llm_stats.preflight.refs} reference leads, {@llm_stats.preflight.agreements} matches, {@llm_stats.preflight.mismatches} possible mismatches
                     </span>
                     <span :if={@llm_stats[:citations]}>
                       <%= if @llm_stats.citations == 0 do %>
@@ -2183,11 +2243,16 @@ defmodule EditorWeb.EditorLive do
 
   defp refresh_agent_file(socket, edit, body) do
     path = Path.join(edit.root, edit.path)
-    socket = assign(socket, :entries, load_entries(socket.assigns.cwd, socket.assigns.workspace_root))
+
+    socket =
+      assign(socket, :entries, load_entries(socket.assigns.cwd, socket.assigns.workspace_root))
+
     if is_binary(body) and not socket.assigns.dirty? do
       EditorState.cache_file(path, body)
+
       if socket.assigns.selected_file == path,
-        do: EditorState.apply_save(socket, body, "Updated on disk.", nil), else: socket
+        do: EditorState.apply_save(socket, body, "Updated on disk.", nil),
+        else: socket
     else
       socket
     end
@@ -2204,7 +2269,13 @@ defmodule EditorWeb.EditorLive do
   defp reset_llm_mode(socket) do
     socket
     |> dismiss_review()
-    |> assign(action_note: nil, project_result: nil, llm_mode: "investigate", llm_run_ref: nil, llm_stats: %{})
+    |> assign(
+      action_note: nil,
+      project_result: nil,
+      llm_mode: "investigate",
+      llm_run_ref: nil,
+      llm_stats: %{}
+    )
   end
 
   defp reset_llm_conversation(socket, cwd),

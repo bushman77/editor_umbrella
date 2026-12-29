@@ -99,6 +99,7 @@ defmodule Llm.ToolLoop do
     case response do
       {:ok, %{tool_calls: [_ | _] = tool_calls} = completion} ->
         log_usage(completion, round)
+
         model =
           if Llm.backend() == :venice,
             do: "Venice/#{Application.get_env(:llm, :venice_model)}",
@@ -154,6 +155,7 @@ defmodule Llm.ToolLoop do
 
     if report.compacted_results + report.dropped_history > 0 do
       Llm.VeniceRun.compacted()
+
       Logger.info(
         "Compacted request from ~#{report.tokens_before} to ~#{report.tokens_after} tokens " <>
           "(budget #{budget}): #{report.compacted_results} tool result(s) shortened, " <>
@@ -240,12 +242,14 @@ defmodule Llm.ToolLoop do
             opts[:ledger].stale > 0 -> 16_000
             true -> 40_000
           end
+
         min(limit, max(2_000, div(chars, max(length(tool_calls), 1))))
       else
         limit
       end
 
     execute = fn call -> Investigation.execute(call, opts, &execute_tool_call/1) end
+
     encode = fn result, call ->
       result
       |> annotate_tool_result(call.name)
@@ -255,6 +259,7 @@ defmodule Llm.ToolLoop do
     tool_messages =
       if opts[:ledger][:v6] do
         results = Llm.Review.batch(tool_calls, execute)
+
         Enum.zip_with(results, tool_calls, fn result, call ->
           encode.(Llm.Review.compact(result, call, opts[:ledger]), call)
         end)
@@ -475,7 +480,16 @@ defmodule Llm.ToolLoop do
   thousands of characters back, and small models otherwise answer whatever
   they were investigating last instead of what was asked.
   """
-  @spec final_answer_instruction([message()], pos_integer() | :context_full | :evidence_ready | :cost_reserve | :no_progress | :output_limit | :review_target) :: String.t()
+  @spec final_answer_instruction(
+          [message()],
+          pos_integer()
+          | :context_full
+          | :evidence_ready
+          | :cost_reserve
+          | :no_progress
+          | :output_limit
+          | :review_target
+        ) :: String.t()
   def final_answer_instruction(messages, reason) when is_list(messages) do
     question_section =
       case original_question(messages) do
@@ -485,13 +499,26 @@ defmodule Llm.ToolLoop do
 
     why =
       case reason do
-        :review_target -> "The review reached its soft usage target. Label missing evidence."
-        :output_limit -> "The previous request ran out of output tokens. Answer briefly from existing evidence."
-        :evidence_ready -> "Each objective has a cited finding. Check its interpretation."
-        :cost_reserve -> "The remaining budget is reserved for this answer."
-        :no_progress -> "Three rounds added no new evidence."
-        :context_full -> "The context window is full, so no more tool results fit."
-        max_rounds -> "You have reached the maximum tool-call round limit of #{max_rounds}."
+        :review_target ->
+          "The review reached its soft usage target. Label missing evidence."
+
+        :output_limit ->
+          "The previous request ran out of output tokens. Answer briefly from existing evidence."
+
+        :evidence_ready ->
+          "Each objective has a cited finding. Check its interpretation."
+
+        :cost_reserve ->
+          "The remaining budget is reserved for this answer."
+
+        :no_progress ->
+          "Three rounds added no new evidence."
+
+        :context_full ->
+          "The context window is full, so no more tool results fit."
+
+        max_rounds ->
+          "You have reached the maximum tool-call round limit of #{max_rounds}."
       end
 
     """
@@ -560,6 +587,7 @@ defmodule Llm.ToolLoop do
   defp finalize_from_context(messages, opts, stop_reason) do
     Llm.VeniceRun.finalizing(stop_reason)
     instruction = final_answer_instruction(messages, stop_reason)
+
     verification =
       if opts[:ledger] do
         "\nGive a concise report in at most 600 words. Start with the defects and unresolved items. " <>
@@ -592,7 +620,11 @@ defmodule Llm.ToolLoop do
             {:ok, text} when is_binary(text) ->
               if opts[:ledger] && completion[:finish_reason] == "length" do
                 Llm.VeniceRun.finalizing(:partial_output)
-                Investigation.audit({:ok, "**Incomplete review — output limit reached.**\n\n" <> text}, opts)
+
+                Investigation.audit(
+                  {:ok, "**Incomplete review — output limit reached.**\n\n" <> text},
+                  opts
+                )
               else
                 Investigation.audit({:ok, text}, opts)
               end
@@ -651,19 +683,20 @@ defmodule Llm.ToolLoop do
         end
       end)
 
-    {:ok, """
-    **Incomplete review — local evidence summary only.**
+    {:ok,
+     """
+     **Incomplete review — local evidence summary only.**
 
-    Tool stop: #{stop}. The model exhausted its output allowance before producing a visible answer.
-    Recorded findings still require review.
+     Tool stop: #{stop}. The model exhausted its output allowance before producing a visible answer.
+     Recorded findings still require review.
 
-    #{objectives}
+     #{objectives}
 
-    Recent source ranges (#{map_size(ledger.lines)} indexed lines across the investigation)
+     Recent source ranges (#{map_size(ledger.lines)} indexed lines across the investigation)
 
-    #{if sources == "", do: "No source ranges recorded.", else: sources}
-    #{SymbrellaCore.Evidence.report(ledger.evidence)}
-    """}
+     #{if sources == "", do: "No source ranges recorded.", else: sources}
+     #{SymbrellaCore.Evidence.report(ledger.evidence)}
+     """}
   end
 
   defp fit_final(messages, opts) do

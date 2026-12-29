@@ -6,7 +6,9 @@ defmodule Llm.PreflightTest do
   @tools ~w(editor_find_symbol editor_read_file editor_list_files editor_search_workspace)
 
   @tag :tmp_dir
-  test "mixed-language search, inventory and outline respect workspace boundaries", %{tmp_dir: root} do
+  test "mixed-language search, inventory and outline respect workspace boundaries", %{
+    tmp_dir: root
+  } do
     for {path, source} <- [
           {"PreviewMeshExporter.cs", "public static class PreviewMeshExporter {}"},
           {"Unreal.csproj", "<Project />"},
@@ -46,12 +48,22 @@ defmodule Llm.PreflightTest do
   test "explicit C# reads contribute source lines without Elixir index queries" do
     path = "tools/unreal/PreviewMeshExporter.cs"
     text = "public static class PreviewMeshExporter {}\n"
-    result = Preflight.run(state(), "Inspect #{path}", @tools, fn
-      "editor_read_file", %{"path" => ^path} ->
-        {:ok, %{path: path, content: text, start_line: 1, byte_size: byte_size(text), truncated: false}}
 
-      name, _ -> send(self(), {:unexpected, name})
-    end)
+    result =
+      Preflight.run(state(), "Inspect #{path}", @tools, fn
+        "editor_read_file", %{"path" => ^path} ->
+          {:ok,
+           %{
+             path: path,
+             content: text,
+             start_line: 1,
+             byte_size: byte_size(text),
+             truncated: false
+           }}
+
+        name, _ ->
+          send(self(), {:unexpected, name})
+      end)
 
     refute_received {:unexpected, _}
     assert result.discovery.queries == 0
@@ -64,10 +76,21 @@ defmodule Llm.PreflightTest do
   @question "Identify the architecture, entry points and incomplete implementations."
 
   defp state do
-    %{memory: %{root: "/example", items: [], cues: MapSet.new(), round: 0, recalled: []},
-      evidence: Evidence.new([@question]), lines: %{}, plan: [@question], checked: %{},
-      v6: true, reduced: 0, sources: [], notes: [], stale: 0, seen: MapSet.new(),
-      recent: [], overlaps: 0}
+    %{
+      memory: %{root: "/example", items: [], cues: MapSet.new(), round: 0, recalled: []},
+      evidence: Evidence.new([@question]),
+      lines: %{},
+      plan: [@question],
+      checked: %{},
+      v6: true,
+      reduced: 0,
+      sources: [],
+      notes: [],
+      stale: 0,
+      seen: MapSet.new(),
+      recent: [],
+      overlaps: 0
+    }
   end
 
   defp page(text) do
@@ -75,14 +98,27 @@ defmodule Llm.PreflightTest do
   end
 
   defp router("editor_find_symbol", %{"name" => "start"}) do
-    {:ok, %{symbols: [%{path: @path, name: "start", module: "Demo.Application",
-                        arity: 2, start_line: 2, def_line: 3}]}}
+    {:ok,
+     %{
+       symbols: [
+         %{
+           path: @path,
+           name: "start",
+           module: "Demo.Application",
+           arity: 2,
+           start_line: 2,
+           def_line: 3
+         }
+       ]
+     }}
   end
 
   defp router("editor_find_symbol", _), do: {:ok, %{symbols: []}}
   defp router("editor_list_files", _), do: {:ok, %{files: [%{path: @path}, %{path: "../bad.ex"}]}}
   defp router("editor_search_workspace", _), do: {:ok, %{matches: []}}
-  defp router("editor_read_file", %{"path" => @path, "root" => "/example"}), do: {:ok, page(@source)}
+
+  defp router("editor_read_file", %{"path" => @path, "root" => "/example"}),
+    do: {:ok, page(@source)}
 
   test "definition line wins over doc offset and only excerpts are available for citation" do
     s = Preflight.run(state(), @question, @tools, &router/2)
@@ -100,15 +136,20 @@ defmodule Llm.PreflightTest do
 
     args = %{"objective" => 1, "path" => @path, "line" => 3, "finding" => "Defines start/2"}
     call = %{name: "record_evidence", arguments: args}
-    assert %{ok: true, result: result} = Investigation.execute(call, [ledger: s], fn _ -> flunk() end)
+
+    assert %{ok: true, result: result} =
+             Investigation.execute(call, [ledger: s], fn _ -> flunk() end)
+
     assert result.quote == "def start(_, _), do: :ok"
   end
 
   test "an unavailable index falls back to permitted source reads" do
-    s = Preflight.run(state(), @question, @tools, fn
-      "editor_find_symbol", _ -> {:error, :not_indexed}
-      name, args -> router(name, args)
-    end)
+    s =
+      Preflight.run(state(), @question, @tools, fn
+        "editor_find_symbol", _ -> {:error, :not_indexed}
+        name, args -> router(name, args)
+      end)
+
     assert s.discovery.errors == 5
     assert s.discovery.agreements == 0
     assert s.discovery.files == 1
@@ -122,22 +163,34 @@ defmodule Llm.PreflightTest do
   end
 
   test "marker search reads a bounded excerpt at its real line number" do
-    s = Preflight.run(state(), "Check incomplete work", @tools, fn
-      "editor_search_workspace", _ -> {:ok, %{matches: [%{path: "lib/stub.ex", line: 103}]}}
-      "editor_read_file", %{"path" => "lib/stub.ex", "start_line" => 91} ->
-        {:ok, %{path: "lib/stub.ex", start_line: 91, content: String.duplicate("\n", 12) <> "# TODO: port adapter\n",
-                byte_size: 4000, truncated: false}}
-    end)
+    s =
+      Preflight.run(state(), "Check incomplete work", @tools, fn
+        "editor_search_workspace", _ ->
+          {:ok, %{matches: [%{path: "lib/stub.ex", line: 103}]}}
+
+        "editor_read_file", %{"path" => "lib/stub.ex", "start_line" => 91} ->
+          {:ok,
+           %{
+             path: "lib/stub.ex",
+             start_line: 91,
+             content: String.duplicate("\n", 12) <> "# TODO: port adapter\n",
+             byte_size: 4000,
+             truncated: false
+           }}
+      end)
+
     assert ["lib/stub.ex", 103, "# TODO: port adapter"] in s.preflight
     assert s.checked == %{}
     assert Evidence.summary(s.evidence).verified == 0
   end
 
   test "wrong arity is flagged even at the correct source line" do
-    s = Preflight.run(state(), @question, @tools, fn
-      "editor_read_file", _ -> {:ok, page(String.replace(@source, "_, _", "_"))}
-      name, args -> router(name, args)
-    end)
+    s =
+      Preflight.run(state(), @question, @tools, fn
+        "editor_read_file", _ -> {:ok, page(String.replace(@source, "_, _", "_"))}
+        name, args -> router(name, args)
+      end)
+
     assert s.discovery.agreements == 0
     assert s.discovery.mismatches == 1
   end

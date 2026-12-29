@@ -219,11 +219,16 @@ defmodule Mix.Tasks.Bonsai.Run do
     end
 
     if Llm.backend() == :venice do
-      Mix.shell().info("Policy: #{request.policy}  (Venice remote inference, #{Application.get_env(:llm, :venice_model)})")
+      Mix.shell().info(
+        "Policy: #{request.policy}  (Venice remote inference, #{Application.get_env(:llm, :venice_model)})"
+      )
     else
       Mix.shell().info(
         "Policy: #{request.policy}  (llama-server starts on the first request" <>
-          if(opts[:keep_warm], do: " and is left running)", else: " and stops when this run ends)")
+          if(opts[:keep_warm],
+            do: " and is left running)",
+            else: " and stops when this run ends)"
+          )
       )
     end
   end

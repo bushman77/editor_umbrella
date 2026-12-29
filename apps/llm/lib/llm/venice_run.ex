@@ -36,9 +36,18 @@ defmodule Llm.VeniceRun do
       Process.put(__MODULE__, %{
         model: Application.get_env(:llm, :venice_model),
         limit: Application.get_env(:llm, :venice_limit_cents, 25) * 10_000_000,
-        calls: 0, input: 0, output: 0, usd: 0, diem: 0, missing: 0,
-        tools: 0, duplicates: 0, reads: MapSet.new(), compactions: 0,
-        stop: :exception, blocked: nil
+        calls: 0,
+        input: 0,
+        output: 0,
+        usd: 0,
+        diem: 0,
+        missing: 0,
+        tools: 0,
+        duplicates: 0,
+        reads: MapSet.new(),
+        compactions: 0,
+        stop: :exception,
+        blocked: nil
       })
 
       try do
@@ -59,11 +68,14 @@ defmodule Llm.VeniceRun do
       after
         s = Process.delete(__MODULE__)
         elapsed = System.monotonic_time(:millisecond) - start
-        Logger.info("Venice assignment model=#{s.model} elapsed_ms=#{elapsed} " <>
-          "requests=#{s.calls} tools=#{s.tools} repeated_reads=#{s.duplicates} " <>
-          "compactions=#{s.compactions} input=#{s.input} output=#{s.output} " <>
-          "reported_usd=#{dollars(s.usd)} diem=#{s.diem} incomplete_usage=#{s.missing} " <>
-          "termination=#{s.stop}")
+
+        Logger.info(
+          "Venice assignment model=#{s.model} elapsed_ms=#{elapsed} " <>
+            "requests=#{s.calls} tools=#{s.tools} repeated_reads=#{s.duplicates} " <>
+            "compactions=#{s.compactions} input=#{s.input} output=#{s.output} " <>
+            "reported_usd=#{dollars(s.usd)} diem=#{s.diem} incomplete_usage=#{s.missing} " <>
+            "termination=#{s.stop}"
+        )
       end
     else
       fun.()
@@ -123,15 +135,25 @@ defmodule Llm.VeniceRun do
         end
 
       complete = priced and is_integer(input) and is_integer(output)
-      Logger.info("Venice request=#{s.calls + 1} model=#{s.model} " <>
-        "input=#{inspect(input)} output=#{inspect(output)} usd=#{inspect(usd)} " <>
-        "cumulative_usd=#{dollars(total)}")
+
+      Logger.info(
+        "Venice request=#{s.calls + 1} model=#{s.model} " <>
+          "input=#{inspect(input)} output=#{inspect(output)} usd=#{inspect(usd)} " <>
+          "cumulative_usd=#{dollars(total)}"
+      )
+
       if blocked, do: Logger.warning("Further Venice requests blocked: #{blocked}")
 
-      %{s | calls: s.calls + 1, usd: total, blocked: blocked,
-        input: s.input + tokens(input), output: s.output + tokens(output),
-        diem: s.diem + if(is_number(diem), do: diem, else: 0),
-        missing: s.missing + if(complete, do: 0, else: 1)}
+      %{
+        s
+        | calls: s.calls + 1,
+          usd: total,
+          blocked: blocked,
+          input: s.input + tokens(input),
+          output: s.output + tokens(output),
+          diem: s.diem + if(is_number(diem), do: diem, else: 0),
+          missing: s.missing + if(complete, do: 0, else: 1)
+      }
     end)
   end
 
@@ -144,8 +166,12 @@ defmodule Llm.VeniceRun do
         key = :crypto.hash(:sha256, :erlang.term_to_binary(args, [:deterministic]))
         duplicate = MapSet.member?(s.reads, key)
         if duplicate, do: Logger.debug("Repeated file read with identical arguments")
-        %{s | reads: MapSet.put(s.reads, key),
-          duplicates: s.duplicates + if(duplicate, do: 1, else: 0)}
+
+        %{
+          s
+          | reads: MapSet.put(s.reads, key),
+            duplicates: s.duplicates + if(duplicate, do: 1, else: 0)
+        }
       else
         s
       end
