@@ -72,6 +72,7 @@ defmodule Llm.WorkspaceActions do
     offered = opts[:tools] || []
     cond do
       not is_map(s) or s.stopped -> denied(:review_closed)
+      not Llm.ToolRouter.allowed_workspace?(s.root) -> denied(:workspace_denied)
       not Enum.any?(offered, &(&1.function.name == name)) -> denied(:unavailable)
       name not in @edit and name != @task ->
         if Enum.any?(Llm.Investigation.read_tools(offered), &(&1.function.name == name)),
@@ -135,7 +136,8 @@ defmodule Llm.WorkspaceActions do
     with true <- command?(program, args),
          executable when is_binary(executable) <- System.find_executable(program),
          true <- File.regular?("/usr/bin/python3"),
-         {:ok, id} <- approve(s, :command, Jason.encode!([executable | args], pretty: true)) do
+         {:ok, id} <- approve(s, :command, Jason.encode!([executable | args], pretty: true)),
+         true <- Llm.ToolRouter.allowed_workspace?(s.root) do
       script = Application.app_dir(:llm, "priv/project_task.py")
       port = Port.open({:spawn_executable, ~c"/usr/bin/python3"}, [
         :binary, :exit_status, :use_stdio, :hide, {:cd, String.to_charlist(s.root)},
@@ -220,7 +222,8 @@ defmodule Llm.WorkspaceActions do
 
   defp resolve(root, path) when is_binary(path) and path != "" do
     parts = Path.split(path)
-    with true <- Path.type(path) == :relative,
+    with true <- Llm.ToolRouter.allowed_workspace?(root),
+         true <- Path.type(path) == :relative,
          true <- Enum.all?(parts, &(&1 not in ~w(. .. .git .ssh .env .github))),
          {:ok, %{type: :directory}} <- File.lstat(root) do
       {parents, [base]} = Enum.split(parts, -1)
