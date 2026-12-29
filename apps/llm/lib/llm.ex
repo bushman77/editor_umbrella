@@ -155,7 +155,7 @@ defmodule Llm do
   """
   @spec backend() :: :http | :cpp | :venice
   def backend do
-    case Application.get_env(:llm, :backend, :http) do
+    case Process.get({__MODULE__, :backend}) || Application.get_env(:llm, :backend, :http) do
       :venice -> :venice
       :cpp -> if vision_profile?(), do: :http, else: :cpp
       _other -> :http
@@ -191,6 +191,43 @@ defmodule Llm do
       backend when backend in [:http, :venice] -> Llm.Client
     end
   end
+
+  @doc "Runs one synchronous operation on the selected backend in the calling process."
+  @spec with_backend(:http | :cpp | :venice, (-> result)) :: result when result: var
+  def with_backend(provider, fun) when provider in [:http, :cpp, :venice] do
+    key = {__MODULE__, :backend}
+    previous = Process.put(key, provider)
+
+    try do
+      fun.()
+    after
+      if previous, do: Process.put(key, previous), else: Process.delete(key)
+    end
+  end
+
+  @doc "Checks a session provider and starts the lazy local manager if needed."
+  @spec select_provider(String.t()) :: {:ok, :http | :cpp | :venice} | {:error, atom()}
+  def select_provider("venice") do
+    with :ok <- Llm.Venice.ready(), do: {:ok, :venice}
+  end
+
+  def select_provider("local") do
+    cond do
+      not enabled?() -> {:error, :llm_disabled}
+      backend() == :cpp -> {:ok, :cpp}
+      Process.whereis(LlamaServer) != nil -> {:ok, :http}
+      true ->
+        case Supervisor.start_child(Llm.Supervisor, {LlamaServer, []}) do
+          {:ok, _pid} -> {:ok, :http}
+          {:error, {:already_started, _pid}} -> {:ok, :http}
+          _ -> {:error, :local_unavailable}
+        end
+    end
+  catch
+    :exit, _ -> {:error, :local_unavailable}
+  end
+
+  def select_provider(_), do: {:error, :invalid_provider}
 
   # LlamaCppEx does not link libmtmd, so it cannot accept images at all.
   # Falling back to HTTP keeps screenshot investigation working instead of
