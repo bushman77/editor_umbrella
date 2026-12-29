@@ -390,6 +390,7 @@ defmodule EditorWeb.EditorLive do
   end
 
   def handle_event("ask_llm", %{"llm" => %{"question" => question}}, socket) do
+    provider = socket.assigns.llm_provider
     mode = socket.assigns.llm_mode
     request_assigns = Map.put(llm_request_assigns(socket.assigns), :llm_mode, mode)
     owner = self()
@@ -412,8 +413,10 @@ defmodule EditorWeb.EditorLive do
        |> assign(:llm_form, to_form(%{"question" => ""}, as: :llm))
        |> push_event("editor:clear_llm_input", %{})
        |> start_async(:ask_llm, fn ->
-         Llm.VeniceRun.watch(owner, ref, fn ->
-           EditorLlm.tool_agent_chat(request_assigns, question, image)
+         Llm.with_backend(provider, fn ->
+           Llm.VeniceRun.watch(owner, ref, fn ->
+             EditorLlm.tool_agent_chat(request_assigns, question, image)
+           end)
          end)
        end)}
     else
@@ -434,6 +437,38 @@ defmodule EditorWeb.EditorLive do
   def handle_event("close_settings", _params, socket) do
     {:noreply, assign(socket, :settings_open?, false)}
   end
+
+  def handle_event("select_provider", %{"provider" => key}, socket) do
+    if socket.assigns.llm_loading? or socket.assigns.llama_restarting? do
+      {:noreply, put_flash(socket, :error, "Wait for the current operation to finish.")}
+    else
+      case Llm.select_provider(key) do
+        {:ok, provider} when provider == socket.assigns.llm_provider ->
+          {:noreply, socket}
+
+        {:ok, provider} ->
+          {:noreply,
+           socket
+           |> assign(:llm_provider, provider)
+           |> reset_active_llm_conversation()
+           |> SettingsMenu.refresh_status()
+           |> put_flash(:info, "Provider changed for this session. Started a fresh chat.")}
+
+        {:error, reason} ->
+          message =
+            case reason do
+              :missing_venice_api_key -> "Set VENICE_API_KEY on the server and restart Phoenix."
+              :missing_venice_model -> "Set VENICE_MODEL on the server and restart Phoenix."
+              _ -> "The selected provider is unavailable."
+            end
+
+          {:noreply, put_flash(socket, :error, message)}
+      end
+    end
+  end
+
+  def handle_event("save_settings", _, %{assigns: %{llm_provider: :venice}} = socket),
+    do: {:noreply, socket}
 
   def handle_event("save_settings", %{"settings" => params}, socket) do
     case Llm.Settings.update(params) do
@@ -993,6 +1028,8 @@ defmodule EditorWeb.EditorLive do
           <SettingsMenu.settings_menu
             open?={@settings_open?}
             form={@settings_form}
+            provider={@llm_provider}
+            busy={@llm_loading?}
             status={@llm_status}
             restarting?={@llama_restarting?}
             cwd={@cwd}
@@ -1493,7 +1530,10 @@ defmodule EditorWeb.EditorLive do
                 <div class="min-w-0">
                   <div class="llm-crt-title text-sm font-semibold uppercase">Ask LLM</div>
                   <div class="llm-crt-muted truncate text-xs">
-                    <span :if={Llm.backend() == :venice}>
+                    <span :if={@llm_provider != :venice}>
+                      Local · {Llm.Profiles.current()} ·
+                    </span>
+                    <span :if={@llm_provider == :venice}>
                       Venice · remote · {Application.get_env(:llm, :venice_model)} ·
                     </span>
                     {EditorLlm.target_label(@cwd, @selected_file)}
