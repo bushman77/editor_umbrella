@@ -303,7 +303,7 @@ defmodule Llm.Budget do
         value
 
       _other ->
-        case Application.get_env(:llm, config_key) do
+        case Llm.Venice.setting(config_key, Application.get_env(:llm, config_key)) do
           value when is_integer(value) and value > 0 -> value
           _other -> default
         end

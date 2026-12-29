@@ -2,8 +2,9 @@ defmodule Editor.FormatterTest do
   use ExUnit.Case, async: false
 
   setup do
-    start_supervised!({Task.Supervisor, name: Editor.Formatter.TaskSupervisor})
-    start_supervised!(Editor.Formatter)
+    assert is_pid(Process.whereis(Editor.Formatter.TaskSupervisor))
+    assert is_pid(Process.whereis(Editor.Formatter))
+
     root = Path.join(System.tmp_dir!(), "editor_formatter_#{System.unique_integer([:positive])}")
     File.mkdir_p!(root)
     File.write!(Path.join(root, "mix.exs"), "defmodule Fake.MixProject do end\n")

@@ -14,6 +14,9 @@ defmodule Llm.ToolRouterSymbolTest do
     @behaviour Llm.ProjectIndex
 
     @impl true
+    def build_index(_root), do: {:error, :unavailable}
+
+    @impl true
     def status(_root), do: {:error, :unavailable}
 
     @impl true

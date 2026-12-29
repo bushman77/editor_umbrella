@@ -1,6 +1,6 @@
 defmodule Llm do
   @moduledoc """
-  Public API for interacting with local LLM runtimes.
+  Public API for interacting with local and hosted LLM runtimes.
   """
 
   alias Llm.LlamaServer
@@ -53,7 +53,7 @@ defmodule Llm do
       with :ok <- ensure_backend_ready() do
         opts =
           opts
-          |> Keyword.put_new(:max_tokens, 2_048)
+          |> Keyword.put_new(:max_tokens, Llm.Venice.setting(:max_tokens, 2_048))
           |> Keyword.put_new(:client, client())
 
         Llm.ToolLoop.run(messages, opts)
@@ -75,6 +75,12 @@ defmodule Llm do
     cond do
       not enabled?() ->
         %{enabled?: false, ready?: false, reason: :llm_disabled}
+
+      backend() == :venice ->
+        case Llm.Venice.ready() do
+          :ok -> %{enabled?: true, ready?: true, backend: :venice}
+          {:error, reason} -> %{enabled?: true, ready?: false, backend: :venice, reason: reason}
+        end
 
       backend() == :cpp ->
         cpp_status()
@@ -105,7 +111,7 @@ defmodule Llm do
   def restart_server do
     cond do
       not enabled?() -> {:error, :llm_disabled}
-      backend() == :cpp -> {:error, :no_server_to_restart}
+      backend() in [:cpp, :venice] -> {:error, :no_server_to_restart}
       true -> LlamaServer.restart()
     end
   end
@@ -127,6 +133,7 @@ defmodule Llm do
   def ready? do
     cond do
       not enabled?() -> false
+      backend() == :venice -> Llm.Venice.ready() == :ok
       backend() == :cpp -> match?({:ok, _model}, Llm.CppModel.handle())
       true -> LlamaServer.ready?()
     end
@@ -146,9 +153,10 @@ defmodule Llm do
       a profile with an `mmproj` is refused rather than silently losing image
       input.
   """
-  @spec backend() :: :http | :cpp
+  @spec backend() :: :http | :cpp | :venice
   def backend do
     case Application.get_env(:llm, :backend, :http) do
+      :venice -> :venice
       :cpp -> if vision_profile?(), do: :http, else: :cpp
       _other -> :http
     end
@@ -164,6 +172,9 @@ defmodule Llm do
   @spec ensure_backend_ready() :: :ok | {:error, term()}
   def ensure_backend_ready do
     case backend() do
+      :venice ->
+        Llm.Venice.ready()
+
       :cpp ->
         with {:ok, _model} <- Llm.CppModel.handle(), do: :ok
 
@@ -177,7 +188,7 @@ defmodule Llm do
   def client do
     case backend() do
       :cpp -> Llm.CppClient
-      :http -> Llm.Client
+      backend when backend in [:http, :venice] -> Llm.Client
     end
   end
 

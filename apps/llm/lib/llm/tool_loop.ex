@@ -23,6 +23,7 @@ defmodule Llm.ToolLoop do
 
   require Logger
 
+  alias Llm.Investigation
   alias Llm.ToolLoop.Compaction
 
   @default_max_tokens 1_024
@@ -41,13 +42,16 @@ defmodule Llm.ToolLoop do
       opts
       |> Keyword.put_new(:tools, Llm.ToolRouter.tools())
       |> Keyword.put_new(:tool_choice, "auto")
-      |> Keyword.put_new(:max_tokens, @default_max_tokens)
+      |> Keyword.put_new(:max_tokens, Llm.Venice.setting(:max_tokens, @default_max_tokens))
       |> Keyword.put_new(:stop, Llm.ModelOutput.loop_stop_sequences())
       |> put_llm_chat_defaults()
       |> Keyword.put(:prefix_length, length(messages))
 
     Llm.ToolRouter.with_workspace_root(Keyword.get(opts, :workspace_root), fn ->
-      do_run(messages, opts, 0, max_rounds)
+      # Recalled lines must pass through the same scoped router as live reads.
+      Llm.VeniceRun.track(fn ->
+        do_run(messages, Investigation.start(opts), 0, max_rounds)
+      end)
     end)
   end
 
@@ -71,13 +75,13 @@ defmodule Llm.ToolLoop do
   end
 
   defp do_run(messages, opts, round, max_rounds) do
-    case fit_budget(messages, opts, Keyword.get(opts, :tools, [])) do
+    case fit_budget(Investigation.guide(messages, opts), opts, Keyword.get(opts, :tools, [])) do
       {:ok, messages, opts} ->
         infer(messages, opts, round, max_rounds)
 
       {:over_budget, messages, opts} ->
         Logger.warning("Context full after compaction; answering without more tools")
-        finalize_from_context(messages, opts, :context_full)
+        finalize_from_context(unguided(messages, opts), opts, :context_full)
     end
   end
 
@@ -89,14 +93,22 @@ defmodule Llm.ToolLoop do
         "messages=#{length(messages)}"
     )
 
-    case client(opts).chat_completion(messages, opts) do
+    response = client(opts).chat_completion(messages, opts)
+    messages = unguided(messages, opts)
+
+    case response do
       {:ok, %{tool_calls: [_ | _] = tool_calls} = completion} ->
         log_usage(completion, round)
-        Logger.debug("#{Llm.Profiles.current()} requested #{length(tool_calls)} tool call(s)")
+        model =
+          if Llm.backend() == :venice,
+            do: "Venice/#{Application.get_env(:llm, :venice_model)}",
+            else: Llm.Profiles.current()
 
-        with {:ok, next_messages} <-
+        Logger.debug("#{model} requested #{length(tool_calls)} tool call(s)")
+
+        with {:ok, next_messages, opts} <-
                append_tool_results(messages, completion, tool_calls, opts) do
-          do_run(next_messages, opts_after_tool_round(opts), round + 1, max_rounds)
+          continue(next_messages, opts_after_tool_round(opts), round + 1, max_rounds)
         end
 
       {:ok, %{content: content} = completion} when is_binary(content) ->
@@ -125,6 +137,7 @@ defmodule Llm.ToolLoop do
       )
 
     if report.compacted_results + report.dropped_history > 0 do
+      Llm.VeniceRun.compacted()
       Logger.info(
         "Compacted request from ~#{report.tokens_before} to ~#{report.tokens_after} tokens " <>
           "(budget #{budget}): #{report.compacted_results} tool result(s) shortened, " <>
@@ -155,12 +168,23 @@ defmodule Llm.ToolLoop do
 
       text_completion = %{completion | message: nil, tool_calls: tool_calls}
 
-      with {:ok, next_messages} <-
+      with {:ok, next_messages, opts} <-
              append_tool_results(messages, text_completion, tool_calls, opts) do
-        do_run(next_messages, opts_after_tool_round(opts), round + 1, max_rounds)
+        continue(next_messages, opts_after_tool_round(opts), round + 1, max_rounds)
       end
     else
-      _not_a_tool_call -> final_answer(completion, content)
+      _not_a_tool_call -> Investigation.audit(final_answer(completion, content), opts)
+    end
+  end
+
+  defp unguided(messages, opts) do
+    if opts[:ledger], do: Enum.drop(messages, -1), else: messages
+  end
+
+  defp continue(messages, opts, round, max_rounds) do
+    case opts[:ledger] && Investigation.stop(opts[:ledger]) do
+      nil -> do_run(messages, opts, round, max_rounds)
+      reason -> finalize_from_context(messages, opts, reason)
     end
   end
 
@@ -177,6 +201,12 @@ defmodule Llm.ToolLoop do
   end
 
   defp append_tool_results(messages, completion, tool_calls, opts) do
+    with :ok <- Llm.VeniceRun.allow() do
+      execute_tool_results(messages, completion, tool_calls, opts)
+    end
+  end
+
+  defp execute_tool_results(messages, completion, tool_calls, opts) do
     assistant_message = assistant_message_for_completion(completion)
 
     limit =
@@ -185,15 +215,32 @@ defmodule Llm.ToolLoop do
         tools: Keyword.get(opts, :tools, [])
       )
 
+    limit =
+      if opts[:ledger] do
+        # Share a bounded allowance across a batch. Preserve cursors via Page.
+        chars = if opts[:ledger].stale > 0, do: 16_000, else: 40_000
+        min(limit, max(2_000, div(chars, max(length(tool_calls), 1))))
+      else
+        limit
+      end
+
     tool_messages =
       Enum.map(tool_calls, fn tool_call ->
         tool_call
-        |> execute_tool_call()
+        |> Investigation.execute(opts, &execute_tool_call/1)
         |> annotate_tool_result(tool_call.name)
         |> tool_result_message(tool_call, limit)
       end)
 
-    {:ok, messages ++ [assistant_message] ++ tool_messages}
+    batch = [assistant_message | tool_messages]
+
+    if ledger = opts[:ledger] do
+      next = Investigation.advance(ledger, tool_calls, batch)
+      prefix = Enum.take(messages, opts[:prefix_length])
+      {:ok, prefix ++ Enum.concat(next.recent), Keyword.put(opts, :ledger, next)}
+    else
+      {:ok, messages ++ batch, opts}
+    end
   rescue
     error -> {:error, error}
   end
@@ -322,6 +369,7 @@ defmodule Llm.ToolLoop do
   defp strip_replayed_content(content), do: content
 
   defp execute_tool_call(%{name: name, arguments: arguments}) do
+    Llm.VeniceRun.tool(name, arguments)
     Logger.debug("Executing tool #{name} with arguments=#{inspect(arguments)}")
 
     case Llm.ToolRouter.call(name, arguments) do
@@ -397,7 +445,7 @@ defmodule Llm.ToolLoop do
   thousands of characters back, and small models otherwise answer whatever
   they were investigating last instead of what was asked.
   """
-  @spec final_answer_instruction([message()], pos_integer() | :context_full) :: String.t()
+  @spec final_answer_instruction([message()], pos_integer() | :context_full | :evidence_ready | :cost_reserve | :no_progress) :: String.t()
   def final_answer_instruction(messages, reason) when is_list(messages) do
     question_section =
       case original_question(messages) do
@@ -407,6 +455,9 @@ defmodule Llm.ToolLoop do
 
     why =
       case reason do
+        :evidence_ready -> "Each objective has a cited finding. Check its interpretation."
+        :cost_reserve -> "The remaining budget is reserved for this answer."
+        :no_progress -> "Three rounds added no new evidence."
         :context_full -> "The context window is full, so no more tool results fit."
         max_rounds -> "You have reached the maximum tool-call round limit of #{max_rounds}."
       end
@@ -475,24 +526,51 @@ defmodule Llm.ToolLoop do
   # `reason` is the round limit that was hit, or `:context_full`. The final
   # request carries no tool schemas, which frees their tokens too.
   defp finalize_from_context(messages, opts, stop_reason) do
+    Llm.VeniceRun.finalizing(stop_reason)
+    instruction = final_answer_instruction(messages, stop_reason)
+    verification =
+      if opts[:ledger] do
+        "\nGive a concise report in at most 600 words. Start with the defects and unresolved items. " <>
+          "Verify every claim against the excerpts and checked quotes. Cite paths and lines. " <>
+          "A matching quote alone does not prove a finding. Label unsupported claims and missing coverage."
+      else
+        ""
+      end
+
     final_messages =
-      messages ++
+      Investigation.guide(messages, opts) ++
         [
           %{
             role: "user",
-            content: final_answer_instruction(messages, stop_reason)
+            content: instruction <> verification
           }
         ]
 
     final_opts =
       opts
-      |> Keyword.drop([:tools, :tool_choice])
-      |> Keyword.put(:max_tokens, Keyword.get(opts, :max_tokens, 1_024))
+      |> Keyword.drop([:tools, :tool_choice, :ledger])
+      |> Keyword.put(:max_tokens, final_limit(opts))
+
+    ledger = opts[:ledger]
 
     with {:ok, final_messages, final_opts} <- fit_final(final_messages, final_opts) do
       case client(final_opts).chat_completion(final_messages, final_opts) do
         {:ok, %{content: content} = completion} when is_binary(content) ->
-          final_answer(completion, content)
+          case final_answer(completion, content) do
+            {:ok, text} when is_binary(text) ->
+              if opts[:ledger] && completion[:finish_reason] == "length" do
+                Llm.VeniceRun.finalizing(:partial_output)
+                Investigation.audit({:ok, "**Incomplete review — output limit reached.**\n\n" <> text}, opts)
+              else
+                Investigation.audit({:ok, text}, opts)
+              end
+
+            other ->
+              other
+          end
+
+        {:error, {:reasoning_only, "length"}} when is_map(ledger) ->
+          partial_report(ledger, stop_reason)
 
         {:ok, completion} ->
           {:ok, completion}
@@ -501,6 +579,59 @@ defmodule Llm.ToolLoop do
           {:error, {:max_tool_rounds_exceeded, stop_reason, reason}}
       end
     end
+  end
+
+  defp final_limit(opts) do
+    default = Keyword.get(opts, :max_tokens, 1_024)
+
+    if opts[:ledger] && Llm.backend() == :venice do
+      context = Llm.Venice.setting(:context_size, 131_072)
+
+      case Integer.parse(System.get_env("VENICE_FINAL_MAX_OUTPUT", "")) do
+        {n, ""} when n > 0 and n <= div(context, 2) -> n
+        _ -> default
+      end
+    else
+      default
+    end
+  end
+
+  defp partial_report(ledger, reason) do
+    Llm.VeniceRun.finalizing(:partial_output)
+    Llm.SourceMemory.save(ledger.memory)
+    stop = if is_integer(reason), do: :round_limit, else: reason
+    Logger.warning("Investigation stopped at #{stop}. No visible final text before output limit.")
+
+    sources =
+      ledger.sources
+      |> Enum.take(12)
+      |> Enum.map_join("\n", fn [path, first, last, _] ->
+        "- `#{path}:#{first}-#{last || first}`"
+      end)
+
+    objectives =
+      ledger.plan
+      |> Enum.with_index(1)
+      |> Enum.map_join("\n", fn {question, id} ->
+        case ledger.checked[id] do
+          nil -> "- Unverified — #{question}"
+          fact -> "- Recorded finding at `#{fact["path"]}:#{fact["line"]}` — #{fact["finding"]}"
+        end
+      end)
+
+    {:ok, """
+    **Incomplete review — local evidence summary only.**
+
+    Tool stop: #{stop}. The model exhausted its output allowance before producing a visible answer.
+    No retry was made. Recorded findings still require review.
+
+    #{objectives}
+
+    Recent source ranges (#{map_size(ledger.lines)} indexed lines across the investigation)
+
+    #{if sources == "", do: "No source ranges recorded.", else: sources}
+    #{SymbrellaCore.Evidence.report(ledger.evidence)}
+    """}
   end
 
   defp fit_final(messages, opts) do

@@ -75,7 +75,8 @@ defmodule Llm.Agent.Runner do
     # from a compacted, truncated context. bonsai-2.5-27b-8k declares 2048,
     # which leaves 5888.
     max_tokens =
-      request.max_tokens || Application.get_env(:llm, :max_tokens, @tool_chat_max_tokens)
+      request.max_tokens ||
+        Llm.Venice.setting(:max_tokens, Application.get_env(:llm, :max_tokens, @tool_chat_max_tokens))
 
     system_message = system_message(root, request.image, can_mutate?(request.policy))
 
@@ -113,7 +114,7 @@ defmodule Llm.Agent.Runner do
         buffers: open_buffers_wanted_chars(open_buffers),
         related: String.length(related_context),
         memory: String.length(memory_context),
-        snippets: div(prompt_chars, 3)
+        snippets: if(investigation(request), do: min(div(prompt_chars, 3), 16_000), else: div(prompt_chars, 3))
       )
 
     history = Llm.ConversationHistory.prompt_messages(history, max_chars: allocation[:history])
@@ -143,6 +144,7 @@ defmodule Llm.Agent.Runner do
     with {:ok, response} <-
            Llm.tool_chat(messages,
              tools: editor_tools(request, max_tokens),
+             investigate: investigation(request),
              tool_choice: tool_choice_for(request.objective),
              workspace_root: root,
              max_tool_rounds: request.max_rounds || Llm.Settings.max_tool_rounds(),
@@ -382,6 +384,13 @@ defmodule Llm.Agent.Runner do
   rescue
     _error -> ""
   end
+
+  defp investigation(%{policy: :read_only, image: nil, objective: objective}) do
+    if Llm.backend() == :venice and System.get_env("VENICE_INVESTIGATION") != "0",
+      do: objective
+  end
+
+  defp investigation(_), do: nil
 
   defp editor_tools(request, max_tokens) do
     tools =

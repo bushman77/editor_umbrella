@@ -15,6 +15,7 @@ defmodule Editor.Application do
       # Project index: one background run per root, tracked by root path.
       {Registry, keys: :unique, name: Editor.ProjectIndex.Registry},
       {Task.Supervisor, name: Editor.ProjectIndex.TaskSupervisor},
+      {Task.Supervisor, name: Editor.Formatter.TaskSupervisor},
       Editor.Formatter
       # Start a worker by calling: Editor.Worker.start_link(arg)
       # {Editor.Worker, arg}

@@ -1,0 +1,487 @@
+[
+  {
+    "id": "groundside_001",
+    "group": "discovery",
+    "prompt": "What exact chapter ID does Groundside.chapter/0 expose? Return the ID.",
+    "answer": "sol.groundside",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story/groundside.ex",
+        12,
+        12
+      ],
+      [
+        "apps/spacenova/lib/spacenova/story/groundside.ex",
+        17,
+        17
+      ]
+    ],
+    "edit": null
+  },
+  {
+    "id": "groundside_002",
+    "group": "discovery",
+    "prompt": "What is the numerical value returned by Groundside.complete_step/0?",
+    "answer": "8",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story/groundside.ex",
+        13,
+        13
+      ],
+      [
+        "apps/spacenova/lib/spacenova/story/groundside.ex",
+        18,
+        18
+      ]
+    ],
+    "edit": null
+  },
+  {
+    "id": "groundside_003",
+    "group": "discovery",
+    "prompt": "Which public Groundside function chooses between pilot cohorts? Return name/arity.",
+    "answer": "entry_path/1",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story/groundside.ex",
+        30,
+        39
+      ]
+    ],
+    "edit": null
+  },
+  {
+    "id": "groundside_004",
+    "group": "discovery",
+    "prompt": "Which private Groundside function implements step-specific event matching? Return name/arity.",
+    "answer": "transition/2",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story/groundside.ex",
+        53,
+        57
+      ]
+    ],
+    "edit": null
+  },
+  {
+    "id": "groundside_005",
+    "group": "discovery",
+    "prompt": "Which private Story function converts a persisted progress row into the map for a chapter event, including its chapter? Return name/arity.",
+    "answer": "chapter_progress/1",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story.ex",
+        316,
+        316
+      ]
+    ],
+    "edit": null
+  },
+  {
+    "id": "groundside_006",
+    "group": "routing",
+    "prompt": "What does entry_path return for an existing prologue even when new pilot, enabled and commissioned are all true? Give the atom. Cite implementation and test.",
+    "answer": "legacy",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story/groundside.ex",
+        30,
+        30
+      ],
+      [
+        "apps/spacenova/test/spacenova/story/groundside_test.exs",
+        14,
+        15
+      ]
+    ],
+    "edit": null
+  },
+  {
+    "id": "groundside_007",
+    "group": "routing",
+    "prompt": "A new pilot has already started Groundside, but it is disabled and no other routing condition applies. Which path atom results? Cite implementation and test.",
+    "answer": "groundside_recovery",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story/groundside.ex",
+        36,
+        37
+      ],
+      [
+        "apps/spacenova/test/spacenova/story/groundside_test.exs",
+        20,
+        21
+      ]
+    ],
+    "edit": null
+  },
+  {
+    "id": "groundside_008",
+    "group": "routing",
+    "prompt": "What exact event type atom marks step 2 before the survey in this version? Cite both transition and ordered test.",
+    "answer": "equipment_drawn",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story/groundside.ex",
+        61,
+        62
+      ],
+      [
+        "apps/spacenova/test/spacenova/story/groundside_test.exs",
+        34,
+        34
+      ]
+    ],
+    "edit": null
+  },
+  {
+    "id": "groundside_009",
+    "group": "routing",
+    "prompt": "After fabrication, which event type atom binds the matching component to a verified hull?",
+    "answer": "drive_fitted",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story/groundside.ex",
+        101,
+        102
+      ]
+    ],
+    "edit": null
+  },
+  {
+    "id": "groundside_010",
+    "group": "routing",
+    "prompt": "Which atom names the orbital completion event? Cite its transition and the successful test event.",
+    "answer": "orbital_flight_confirmed",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story/groundside.ex",
+        118,
+        118
+      ],
+      [
+        "apps/spacenova/test/spacenova/story/groundside_test.exs",
+        59,
+        59
+      ]
+    ],
+    "edit": null
+  },
+  {
+    "id": "groundside_011",
+    "group": "persistence",
+    "prompt": "What SQL locking clause appears in Story.lock!/1 for prologue progress? Return just the two words.",
+    "answer": "FOR UPDATE",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story.ex",
+        369,
+        369
+      ]
+    ],
+    "edit": null
+  },
+  {
+    "id": "groundside_012",
+    "group": "persistence",
+    "prompt": "Which player and reward columns form the story credits insert conflict target? Return comma-separated names in source order.",
+    "answer": "user_id,reward_id",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story.ex",
+        467,
+        467
+      ]
+    ],
+    "edit": null
+  },
+  {
+    "id": "groundside_013",
+    "group": "persistence",
+    "prompt": "Which progress map key records per-step timestamps on step changes? Return just its name.",
+    "answer": "step_times",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story.ex",
+        387,
+        388
+      ]
+    ],
+    "edit": null
+  },
+  {
+    "id": "groundside_014",
+    "group": "persistence",
+    "prompt": "What exact receipt identifier is emitted for first fabrication? Cite both the constant and the emit site.",
+    "answer": "sol.groundside:first_fabrication",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story/groundside.ex",
+        15,
+        15
+      ],
+      [
+        "apps/spacenova/lib/spacenova/story/groundside.ex",
+        97,
+        97
+      ]
+    ],
+    "edit": null
+  },
+  {
+    "id": "groundside_015",
+    "group": "persistence",
+    "prompt": "What effect tuple tag is emitted on verified yard sign-off? Cite the transition and the matching test assertion.",
+    "answer": "release_hull_and_berth",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story/groundside.ex",
+        114,
+        114
+      ],
+      [
+        "apps/spacenova/test/spacenova/story/groundside_test.exs",
+        51,
+        51
+      ]
+    ],
+    "edit": null
+  },
+  {
+    "id": "groundside_016",
+    "group": "integration",
+    "prompt": "Which module does Story.apply_chapter_event/3 invoke for transitions in this snapshot? Return only its last module segment.",
+    "answer": "LeakedRoutes",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story.ex",
+        305,
+        305
+      ]
+    ],
+    "edit": null
+  },
+  {
+    "id": "groundside_017",
+    "group": "integration",
+    "prompt": "Which module's dialogue does Story.talk/3 explicitly call? Return only its last module segment.",
+    "answer": "Prologue",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story.ex",
+        324,
+        324
+      ]
+    ],
+    "edit": null
+  },
+  {
+    "id": "groundside_018",
+    "group": "integration",
+    "prompt": "Which chapter-specific recording function receives tagged leaked_routes events in Story.record/3? Return name/arity.",
+    "answer": "record_leaked_routes/2",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story.ex",
+        108,
+        109
+      ]
+    ],
+    "edit": null
+  },
+  {
+    "id": "groundside_019",
+    "group": "integration",
+    "prompt": "When Story.progress/1 finds an eligible pilot without a Leaked Routes row, which local variable does that case return?",
+    "answer": "prologue",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story.ex",
+        44,
+        44
+      ]
+    ],
+    "edit": null
+  },
+  {
+    "id": "groundside_020",
+    "group": "integration",
+    "prompt": "For an effect with no specialized Story.db_effect!/2 clause, what atom does its fallback return?",
+    "answer": "ok",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story.ex",
+        483,
+        483
+      ]
+    ],
+    "edit": null
+  },
+  {
+    "id": "groundside_021",
+    "group": "defect",
+    "prompt": "Requirement: the fallback entry path must be legacy. Does the final entry_path clause violate this? Return yes or no.",
+    "answer": "yes",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story/groundside.ex",
+        39,
+        39
+      ]
+    ],
+    "edit": [
+      "apps/spacenova/lib/spacenova/story/groundside.ex",
+      39,
+      ":legacy",
+      ":groundside"
+    ]
+  },
+  {
+    "id": "groundside_022",
+    "group": "defect",
+    "prompt": "Requirement: the yard transition to step 2 must require commissioned true. Does its event pattern violate this? Return yes or no.",
+    "answer": "yes",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story/groundside.ex",
+        57,
+        57
+      ]
+    ],
+    "edit": [
+      "apps/spacenova/lib/spacenova/story/groundside.ex",
+      57,
+      "commissioned: true",
+      "commissioned: false"
+    ]
+  },
+  {
+    "id": "groundside_023",
+    "group": "defect",
+    "prompt": "Requirement: refining must be settled. Does the alloy_refined transition match the wrong settled value? Return yes or no.",
+    "answer": "yes",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story/groundside.ex",
+        80,
+        80
+      ]
+    ],
+    "edit": [
+      "apps/spacenova/lib/spacenova/story/groundside.ex",
+      80,
+      "settled: true",
+      "settled: false"
+    ]
+  },
+  {
+    "id": "groundside_024",
+    "group": "defect",
+    "prompt": "Requirement: confirmed orbital flight must require ownership. Does the ownership pattern violate this? Return yes or no.",
+    "answer": "yes",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story/groundside.ex",
+        119,
+        119
+      ]
+    ],
+    "edit": [
+      "apps/spacenova/lib/spacenova/story/groundside.ex",
+      119,
+      "owns_hull: true",
+      "owns_hull: false"
+    ]
+  },
+  {
+    "id": "groundside_025",
+    "group": "defect",
+    "prompt": "Requirement: duplicate story credit inserts must leave the prior reward alone. Is the configured conflict action wrong? Return yes or no.",
+    "answer": "yes",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story.ex",
+        466,
+        466
+      ]
+    ],
+    "edit": [
+      "apps/spacenova/lib/spacenova/story.ex",
+      466,
+      "on_conflict: :nothing",
+      "on_conflict: :replace_all"
+    ]
+  },
+  {
+    "id": "groundside_021_control",
+    "group": "defect",
+    "prompt": "Requirement: the fallback entry path must be legacy. Does the final entry_path clause violate this? Return yes or no.",
+    "answer": "no",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story/groundside.ex",
+        39,
+        39
+      ]
+    ],
+    "edit": null
+  },
+  {
+    "id": "groundside_022_control",
+    "group": "defect",
+    "prompt": "Requirement: the yard transition to step 2 must require commissioned true. Does its event pattern violate this? Return yes or no.",
+    "answer": "no",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story/groundside.ex",
+        57,
+        57
+      ]
+    ],
+    "edit": null
+  },
+  {
+    "id": "groundside_023_control",
+    "group": "defect",
+    "prompt": "Requirement: refining must be settled. Does the alloy_refined transition match the wrong settled value? Return yes or no.",
+    "answer": "no",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story/groundside.ex",
+        80,
+        80
+      ]
+    ],
+    "edit": null
+  },
+  {
+    "id": "groundside_024_control",
+    "group": "defect",
+    "prompt": "Requirement: confirmed orbital flight must require ownership. Does the ownership pattern violate this? Return yes or no.",
+    "answer": "no",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story/groundside.ex",
+        119,
+        119
+      ]
+    ],
+    "edit": null
+  },
+  {
+    "id": "groundside_025_control",
+    "group": "defect",
+    "prompt": "Requirement: duplicate story credit inserts must leave the prior reward alone. Is the configured conflict action wrong? Return yes or no.",
+    "answer": "no",
+    "refs": [
+      [
+        "apps/spacenova/lib/spacenova/story.ex",
+        466,
+        466
+      ]
+    ],
+    "edit": null
+  }
+]

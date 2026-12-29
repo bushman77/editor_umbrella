@@ -110,6 +110,14 @@ defmodule Llm.Settings do
       temperature -> Application.put_env(:llm, :temperature, temperature)
     end
 
+    # Preserve explicit UI updates and the existing LLM_MAX_TOOL_ROUNDS override.
+    settings =
+      if boot? and Llm.backend() == :venice do
+        %{settings | max_tool_rounds: 24}
+      else
+        settings
+      end
+
     rounds = if boot?, do: boot_rounds(settings.max_tool_rounds), else: settings.max_tool_rounds
     Application.put_env(:llm, :max_tool_rounds, rounds)
   end

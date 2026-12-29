@@ -29,6 +29,7 @@ defmodule Llm.Application do
   defp llama_server_child_specs do
     cond do
       not Application.get_env(:llm, :enabled, true) -> []
+      Llm.backend() == :venice -> []
       Llm.backend() == :cpp -> [{Llm.CppModel, []}]
       true -> [{Llm.LlamaServer, []}]
     end

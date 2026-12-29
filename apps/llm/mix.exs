@@ -28,6 +28,7 @@ defmodule Llm.MixProject do
 
   defp deps do
     [
+      {:symbrella_core, path: "../../packages/symbrella_core"},
       {:jason, "~> 1.4"},
       {:req, "~> 0.5"}
     ] ++ cpp_backend_deps()

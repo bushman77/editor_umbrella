@@ -1467,6 +1467,9 @@ defmodule EditorWeb.EditorLive do
                 <div class="min-w-0">
                   <div class="llm-crt-title text-sm font-semibold uppercase">Ask LLM</div>
                   <div class="llm-crt-muted truncate text-xs">
+                    <span :if={Llm.backend() == :venice}>
+                      Venice · remote · {Application.get_env(:llm, :venice_model)} ·
+                    </span>
                     {EditorLlm.target_label(@cwd, @selected_file)}
                   </div>
                   <div

@@ -47,7 +47,7 @@ defmodule Llm.TokenCount do
   @doc "True when the last `/tokenize` attempt succeeded (or none was made yet)."
   @spec exact_available?() :: boolean()
   def exact_available? do
-    table?() and
+    Llm.backend() != :venice and table?() and
       case :ets.lookup(@table, :retry_at) do
         [{:retry_at, at}] -> System.monotonic_time(:millisecond) >= at
         [] -> true

@@ -57,6 +57,19 @@ defmodule Llm.Client do
 
   @spec chat_raw([chat_message()], keyword()) :: {:ok, response_body()} | {:error, term()}
   def chat_raw(messages, opts \\ []) when is_list(messages) and is_list(opts) do
+    if Llm.backend() == :venice do
+      payload =
+        %{messages: messages, stream: false, max_tokens: Keyword.get(opts, :max_tokens, do_default_max_tokens())}
+        |> Map.merge(Map.new(Keyword.take(opts, [:temperature, :top_p, :response_format])))
+        |> put_tools(opts)
+
+      Llm.Venice.request(payload)
+    else
+      local_chat_raw(messages, opts)
+    end
+  end
+
+  defp local_chat_raw(messages, opts) do
     payload = chat_payload(messages, opts)
 
     response =
@@ -410,7 +423,7 @@ defmodule Llm.Client do
   end
 
   defp do_default_max_tokens do
-    Application.get_env(:llm, :max_tokens, @default_chat_max_tokens)
+    Llm.Venice.setting(:max_tokens, Application.get_env(:llm, :max_tokens, @default_chat_max_tokens))
   end
 
   defp base_url do

@@ -1,0 +1,946 @@
+{
+  "model": "qwen-4-35b-a3b",
+  "summary": {
+    "passed": 29,
+    "reported_usd": 0.02614218,
+    "attempted": 30,
+    "controls": 5,
+    "correct_answers": 30,
+    "costs_complete": true,
+    "errors_or_invalid": 0,
+    "false_alarms": 0,
+    "scorable": 30,
+    "seeded_defects": 5,
+    "status_counts": {
+      "answered": 30
+    },
+    "submitted_citations": 38,
+    "supported_detections": 5,
+    "usd_per_pass": 9.014544827586207e-4,
+    "valid_citations": 37
+  },
+  "suite": "groundside-v1.2",
+  "backend": "venice",
+  "evidence": true,
+  "limit_usd": 0.25,
+  "planned": 30,
+  "symbrella": true,
+  "results": [
+    {
+      "id": "groundside_001",
+      "input": 11062,
+      "output": 302,
+      "status": "answered",
+      "group": "discovery",
+      "requests": 3,
+      "matched": 2,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 5.3308e-4,
+      "answer": "sol.groundside",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:12",
+        "apps/spacenova/lib/spacenova/story/groundside.ex:17"
+      ],
+      "required_groups": 2,
+      "seeded": false,
+      "truncated": false,
+      "observed_lines": 131,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 8364
+    },
+    {
+      "id": "groundside_002",
+      "input": 10484,
+      "output": 240,
+      "status": "answered",
+      "group": "discovery",
+      "requests": 3,
+      "matched": 2,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 4.9136e-4,
+      "answer": "8",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:13",
+        "apps/spacenova/lib/spacenova/story/groundside.ex:18"
+      ],
+      "required_groups": 2,
+      "seeded": false,
+      "truncated": false,
+      "observed_lines": 131,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 2642
+    },
+    {
+      "id": "groundside_003",
+      "input": 11004,
+      "output": 253,
+      "status": "answered",
+      "group": "discovery",
+      "requests": 3,
+      "matched": 0,
+      "passed": false,
+      "correct": true,
+      "cited": false,
+      "missing_groups": [
+        [
+          "apps/spacenova/lib/spacenova/story/groundside.ex",
+          30,
+          39
+        ]
+      ],
+      "rejected_citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:29"
+      ],
+      "priced": true,
+      "usd": 5.1606e-4,
+      "answer": "entry_path/1",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:29"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "observed_lines": 131,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 3076
+    },
+    {
+      "id": "groundside_004",
+      "input": 15337,
+      "output": 255,
+      "status": "answered",
+      "group": "discovery",
+      "requests": 3,
+      "matched": 1,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 6.8998e-4,
+      "answer": "transition/2",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:53"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "observed_lines": 131,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 2454
+    },
+    {
+      "id": "groundside_005",
+      "input": 13619,
+      "output": 222,
+      "status": "answered",
+      "group": "discovery",
+      "requests": 3,
+      "matched": 1,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 6.1136e-4,
+      "answer": "chapter_progress/1",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story.ex:316"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "observed_lines": 551,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 2560
+    },
+    {
+      "id": "groundside_006",
+      "input": 13600,
+      "output": 386,
+      "status": "answered",
+      "group": "routing",
+      "requests": 3,
+      "matched": 2,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 6.598e-4,
+      "answer": "legacy",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:30",
+        "apps/spacenova/test/spacenova/story/groundside_test.exs:15"
+      ],
+      "required_groups": 2,
+      "seeded": false,
+      "truncated": false,
+      "observed_lines": 204,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 2727
+    },
+    {
+      "id": "groundside_007",
+      "input": 12061,
+      "output": 7909,
+      "status": "answered",
+      "group": "routing",
+      "requests": 3,
+      "matched": 2,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 0.00285514,
+      "answer": "groundside_recovery",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:36",
+        "apps/spacenova/test/spacenova/story/groundside_test.exs:20"
+      ],
+      "required_groups": 2,
+      "seeded": false,
+      "truncated": false,
+      "observed_lines": 204,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 23089
+    },
+    {
+      "id": "groundside_008",
+      "input": 19373,
+      "output": 2220,
+      "status": "answered",
+      "group": "routing",
+      "requests": 4,
+      "matched": 2,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 0.00144092,
+      "answer": "equipment_drawn",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:61",
+        "apps/spacenova/test/spacenova/story/groundside_test.exs:34"
+      ],
+      "required_groups": 2,
+      "seeded": false,
+      "truncated": false,
+      "observed_lines": 204,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 7849
+    },
+    {
+      "id": "groundside_009",
+      "input": 15322,
+      "output": 276,
+      "status": "answered",
+      "group": "routing",
+      "requests": 3,
+      "matched": 1,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 6.9568e-4,
+      "answer": "drive_fitted",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:102"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "observed_lines": 682,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 3090
+    },
+    {
+      "id": "groundside_010",
+      "input": 10392,
+      "output": 407,
+      "status": "answered",
+      "group": "routing",
+      "requests": 3,
+      "matched": 2,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 5.3778e-4,
+      "answer": "orbital_flight_confirmed",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:118",
+        "apps/spacenova/test/spacenova/story/groundside_test.exs:59"
+      ],
+      "required_groups": 2,
+      "seeded": false,
+      "truncated": false,
+      "observed_lines": 66,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 2965
+    },
+    {
+      "id": "groundside_011",
+      "input": 14637,
+      "output": 452,
+      "status": "answered",
+      "group": "persistence",
+      "requests": 3,
+      "matched": 1,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 7.2108e-4,
+      "answer": "FOR UPDATE",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story.ex:369"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "observed_lines": 77,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 4198
+    },
+    {
+      "id": "groundside_012",
+      "input": 12501,
+      "output": 339,
+      "status": "answered",
+      "group": "persistence",
+      "requests": 4,
+      "matched": 1,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 6.0174e-4,
+      "answer": "user_id,reward_id",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story.ex:467"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "observed_lines": 31,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 4091
+    },
+    {
+      "id": "groundside_013",
+      "input": 26139,
+      "output": 593,
+      "status": "answered",
+      "group": "persistence",
+      "requests": 4,
+      "matched": 1,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 0.00122346,
+      "answer": "step_times",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story.ex:387"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "observed_lines": 682,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 4335
+    },
+    {
+      "id": "groundside_014",
+      "input": 13085,
+      "output": 332,
+      "status": "answered",
+      "group": "persistence",
+      "requests": 3,
+      "matched": 2,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 6.230000000000001e-4,
+      "answer": "sol.groundside:first_fabrication",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:15",
+        "apps/spacenova/lib/spacenova/story/groundside.ex:97"
+      ],
+      "required_groups": 2,
+      "seeded": false,
+      "truncated": false,
+      "observed_lines": 130,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 3343
+    },
+    {
+      "id": "groundside_015",
+      "input": 14206,
+      "output": 3278,
+      "status": "answered",
+      "group": "persistence",
+      "requests": 3,
+      "matched": 2,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 0.00155164,
+      "answer": "release_hull_and_berth",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:114",
+        "apps/spacenova/test/spacenova/story/groundside_test.exs:51"
+      ],
+      "required_groups": 2,
+      "seeded": false,
+      "truncated": false,
+      "observed_lines": 204,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 10030
+    },
+    {
+      "id": "groundside_016",
+      "input": 9428,
+      "output": 231,
+      "status": "answered",
+      "group": "integration",
+      "requests": 3,
+      "matched": 1,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 4.4642e-4,
+      "answer": "LeakedRoutes",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story.ex:305"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "observed_lines": 51,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 2238
+    },
+    {
+      "id": "groundside_017",
+      "input": 9740,
+      "output": 297,
+      "status": "answered",
+      "group": "integration",
+      "requests": 3,
+      "matched": 1,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 4.787e-4,
+      "answer": "Prologue",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story.ex:324"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "observed_lines": 61,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 2778
+    },
+    {
+      "id": "groundside_018",
+      "input": 15352,
+      "output": 442,
+      "status": "answered",
+      "group": "integration",
+      "requests": 4,
+      "matched": 1,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 7.4668e-4,
+      "answer": "record_leaked_routes/2",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story.ex:109"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "observed_lines": 31,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 3792
+    },
+    {
+      "id": "groundside_019",
+      "input": 22750,
+      "output": 445,
+      "status": "answered",
+      "group": "integration",
+      "requests": 4,
+      "matched": 1,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 0.0010435,
+      "answer": "prologue",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story.ex:44"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "observed_lines": 551,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 4153
+    },
+    {
+      "id": "groundside_020",
+      "input": 9319,
+      "output": 258,
+      "status": "answered",
+      "group": "integration",
+      "requests": 3,
+      "matched": 1,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 4.5016e-4,
+      "answer": "ok",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story.ex:483"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "observed_lines": 6,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 3163
+    },
+    {
+      "id": "groundside_021",
+      "input": 10690,
+      "output": 240,
+      "status": "answered",
+      "group": "defect",
+      "requests": 3,
+      "matched": 1,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 4.996e-4,
+      "answer": "yes",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:39"
+      ],
+      "required_groups": 1,
+      "seeded": true,
+      "truncated": false,
+      "observed_lines": 21,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 2261
+    },
+    {
+      "id": "groundside_022",
+      "input": 12620,
+      "output": 337,
+      "status": "answered",
+      "group": "defect",
+      "requests": 3,
+      "matched": 1,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 6.059e-4,
+      "answer": "yes",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:57"
+      ],
+      "required_groups": 1,
+      "seeded": true,
+      "truncated": false,
+      "observed_lines": 131,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 2404
+    },
+    {
+      "id": "groundside_023",
+      "input": 22898,
+      "output": 594,
+      "status": "answered",
+      "group": "defect",
+      "requests": 5,
+      "matched": 1,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 0.00109412,
+      "answer": "yes",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:80"
+      ],
+      "required_groups": 1,
+      "seeded": true,
+      "truncated": false,
+      "observed_lines": 204,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 5043
+    },
+    {
+      "id": "groundside_024",
+      "input": 25820,
+      "output": 591,
+      "status": "answered",
+      "group": "defect",
+      "requests": 4,
+      "matched": 1,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 0.0012101,
+      "answer": "yes",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:119"
+      ],
+      "required_groups": 1,
+      "seeded": true,
+      "truncated": false,
+      "observed_lines": 682,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 4777
+    },
+    {
+      "id": "groundside_025",
+      "input": 25955,
+      "output": 697,
+      "status": "answered",
+      "group": "defect",
+      "requests": 4,
+      "matched": 1,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 0.0012473,
+      "answer": "yes",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story.ex:466"
+      ],
+      "required_groups": 1,
+      "seeded": true,
+      "truncated": false,
+      "observed_lines": 682,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 5270
+    },
+    {
+      "id": "groundside_021_control",
+      "input": 10549,
+      "output": 244,
+      "status": "answered",
+      "group": "defect",
+      "requests": 3,
+      "matched": 1,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 4.9516e-4,
+      "answer": "no",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:39"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "observed_lines": 15,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 2435
+    },
+    {
+      "id": "groundside_022_control",
+      "input": 15670,
+      "output": 990,
+      "status": "answered",
+      "group": "defect",
+      "requests": 3,
+      "matched": 1,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 9.237999999999999e-4,
+      "answer": "no",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:57"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "observed_lines": 682,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 4630
+    },
+    {
+      "id": "groundside_023_control",
+      "input": 12709,
+      "output": 386,
+      "status": "answered",
+      "group": "defect",
+      "requests": 3,
+      "matched": 1,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 6.241599999999999e-4,
+      "answer": "no",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:80"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "observed_lines": 204,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 3346
+    },
+    {
+      "id": "groundside_024_control",
+      "input": 25705,
+      "output": 854,
+      "status": "answered",
+      "group": "defect",
+      "requests": 4,
+      "matched": 1,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 0.0012844000000000002,
+      "answer": "no",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:119"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "observed_lines": 593,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 5116
+    },
+    {
+      "id": "groundside_025_control",
+      "input": 26030,
+      "output": 663,
+      "status": "answered",
+      "group": "defect",
+      "requests": 4,
+      "matched": 1,
+      "passed": true,
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 0.0012401,
+      "answer": "no",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story.ex:466"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "observed_lines": 682,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true
+      },
+      "elapsed_ms": 5697
+    }
+  ]
+}
