@@ -31,6 +31,7 @@ defmodule EditorWeb.SettingsMenu do
   @spec assign_defaults(Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
   def assign_defaults(socket) do
     socket
+    |> assign(:llm_provider, Llm.backend())
     |> assign(:settings_open?, false)
     |> assign(:llama_restarting?, false)
     |> assign(:llm_status, %{})
@@ -232,16 +233,19 @@ defmodule EditorWeb.SettingsMenu do
     do: assign(socket, :settings_form, form(params, errors))
 
   @spec refresh_status(Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
-  def refresh_status(socket), do: assign(socket, :llm_status, fetch_status())
+  def refresh_status(socket),
+    do: assign(socket, :llm_status, fetch_status(socket.assigns.llm_provider))
 
   @doc "Restarts llama-server off the LiveView process; result arrives in handle_async."
   @spec restart(Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
   def restart(%{assigns: %{llama_restarting?: true}} = socket), do: socket
 
+  def restart(%{assigns: %{llm_provider: provider}} = socket) when provider != :http, do: socket
+
   def restart(socket) do
     socket
     |> assign(:llama_restarting?, true)
-    |> start_async(:restart_llama_server, fn -> Llm.restart_server() end)
+    |> start_async(:restart_llama_server, fn -> Llm.with_backend(:http, &Llm.restart_server/0) end)
   end
 
   @doc """
@@ -252,10 +256,12 @@ defmodule EditorWeb.SettingsMenu do
   """
   @spec check_status(Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
   def check_status(socket) do
+    provider = socket.assigns.llm_provider
+
     if connected?(socket) and not socket.assigns.llm_status_checking? do
       socket
       |> assign(:llm_status_checking?, true)
-      |> start_async(:llm_status_check, fn -> fetch_status() end)
+      |> start_async(:llm_status_check, fn -> fetch_status(provider) end)
     else
       socket
     end
@@ -264,6 +270,11 @@ defmodule EditorWeb.SettingsMenu do
   @doc "Stores a finished background check and schedules the next one."
   @spec status_checked(Phoenix.LiveView.Socket.t(), map()) :: Phoenix.LiveView.Socket.t()
   def status_checked(socket, status) do
+    status =
+      if status[:backend] && status.backend != socket.assigns.llm_provider,
+        do: socket.assigns.llm_status,
+        else: status
+
     socket = assign(socket, llm_status: status, llm_status_checking?: false)
 
     if connected?(socket) do
@@ -278,10 +289,10 @@ defmodule EditorWeb.SettingsMenu do
     socket
   end
 
-  defp fetch_status do
-    Llm.status()
+  defp fetch_status(provider) do
+    Llm.with_backend(provider, &Llm.status/0) |> Map.put(:backend, provider)
   catch
-    :exit, _reason -> %{enabled?: true, ready?: false, error: :status_unavailable}
+    :exit, _reason -> %{backend: provider, enabled?: true, ready?: false, error: :status_unavailable}
   end
 
   defp form(params, errors) do
@@ -320,6 +331,9 @@ defmodule EditorWeb.SettingsMenu do
   def ask_llm_title(status, _restarting?) when map_size(status) == 0,
     do: "llama-server: checking…"
 
+  def ask_llm_title(%{backend: :venice} = status, _restarting?),
+    do: "Venice · " <> status_view(status).label
+
   def ask_llm_title(status, _restarting?) do
     case status_view(status) do
       %{label: label, detail: nil} -> "llama-server: #{label}"
@@ -334,6 +348,14 @@ defmodule EditorWeb.SettingsMenu do
 
   def status_view(%{error: error}) when not is_nil(error),
     do: %{label: "Failed to start", tone: :error, detail: error_message(error)}
+
+  def status_view(%{backend: :venice, ready?: true}),
+    do: %{label: "Configured", tone: :success, detail: "Connection checked on request"}
+
+  def status_view(%{backend: :venice, reason: reason}) do
+    detail = if reason == :missing_venice_api_key, do: "Set VENICE_API_KEY", else: "Set VENICE_MODEL"
+    %{label: "Unavailable", tone: :warning, detail: detail}
+  end
 
   def status_view(%{ready?: true} = status) do
     detail =
@@ -388,6 +410,8 @@ defmodule EditorWeb.SettingsMenu do
 
   # -- component ---------------------------------------------------------------
 
+  attr :provider, :atom, default: :http
+  attr :busy, :boolean, default: true
   attr :open?, :boolean, required: true
   attr :form, Phoenix.HTML.Form, required: true
   attr :status, :map, required: true
@@ -420,7 +444,7 @@ defmodule EditorWeb.SettingsMenu do
       <div
         :if={@open?}
         id="settings-panel"
-        class="absolute bottom-full left-2 z-50 mb-2 w-80 rounded-box border border-base-300 bg-base-100 p-4 text-sm shadow-xl"
+        class="absolute bottom-full left-2 z-50 mb-2 max-h-[80dvh] w-80 overflow-y-auto rounded-box border border-base-300 bg-base-100 p-4 text-sm shadow-xl"
         phx-window-keydown="close_settings"
         phx-key="Escape"
       >
@@ -431,7 +455,35 @@ defmodule EditorWeb.SettingsMenu do
           <Layouts.theme_toggle />
         </section>
 
-        <section id="model-settings" class="mb-4">
+        <section id="provider-settings" class="mb-4">
+          <h3 class="mb-2 text-xs font-semibold uppercase text-base-content/60">
+            Inference for this session
+          </h3>
+          <div class="flex gap-2">
+            <button
+              :for={{key, label} <- [{"local", "Local"}, {"venice", "Venice"}]}
+              id={"provider-#{key}"}
+              type="button"
+              phx-click="select_provider"
+              phx-value-provider={key}
+              aria-pressed={to_string((key == "venice") == (@provider == :venice))}
+              disabled={@busy or @restarting? or ((key == "venice") == (@provider == :venice))}
+              class="btn btn-outline btn-sm flex-1"
+            >
+              {label}
+            </button>
+          </div>
+          <p id="active-provider" class="mt-2 break-all font-medium">
+            {if @provider == :venice,
+              do: "Venice · #{Application.get_env(:llm, :venice_model) || "Model unset"}",
+              else: "Local · #{Llm.Profiles.current()}"}
+          </p>
+          <p class="text-xs text-base-content/70">
+            Switching starts a fresh chat. Venice sends prompts and workspace context remotely and may incur charges.
+          </p>
+        </section>
+
+        <section :if={@provider != :venice} id="model-settings" class="mb-4">
           <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/60">
             Model
           </h3>
@@ -533,7 +585,7 @@ defmodule EditorWeb.SettingsMenu do
 
         <section id="server-settings">
           <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/60">
-            llama-server
+            {if @provider == :venice, do: "Venice API", else: "Local inference"}
           </h3>
           <div id="llm-status" class="mb-2 flex items-start gap-2">
             <span class={["badge badge-sm shrink-0", tone_class(@view.tone)]}>
@@ -549,6 +601,7 @@ defmodule EditorWeb.SettingsMenu do
           </div>
           <div class="flex gap-2">
             <button
+              :if={@provider == :http}
               id="restart-llama-button"
               type="button"
               phx-click="restart_llama_server"
