@@ -523,7 +523,7 @@ defmodule Llm.ToolRouter do
         type: "function",
         function: %{
           name: "editor_source_outline",
-          description: "List declaration candidates by line for mixed-language source. Verify with editor_read_file before citing.",
+          description: "List declarations and available syntax symbols, imports and calls for a source file. Verify with editor_read_file before citing.",
           parameters: %{
             type: "object",
             properties: %{
@@ -970,8 +970,9 @@ defmodule Llm.ToolRouter do
 
       next = if length(hits) > 40, do: elem(List.last(hits), 1), else: page.next_line
       candidates = for {line, n} <- Enum.take(hits, 40), do: %{line: n, preview: String.trim(line)}
-      {:ok, %{path: page.path, language: Llm.SourceTypes.language(page.path), candidates: candidates,
-              next_line: next, truncated: page.truncated or length(hits) > 40}}
+      result = %{path: page.path, language: Llm.SourceTypes.language(page.path), candidates: candidates,
+                 next_line: next, truncated: page.truncated or length(hits) > 40}
+      {:ok, Map.merge(result, parsed_outline(page))}
     else
       false -> {:error, %{error: "unsupported_source", message: "Expected a recognized UTF-8 code file"}}
       error -> error
@@ -1615,6 +1616,12 @@ defmodule Llm.ToolRouter do
     end
   end
 
+  @doc "Check the configured workspace boundary including symlink components."
+  @spec allowed_workspace?(String.t()) :: boolean()
+  def allowed_workspace?(root) do
+    with_workspace_root(root, fn -> match?({:ok, _}, workspace_root(root)) end)
+  end
+
   defp workspace_root(root) do
     absolute_root = root |> Path.expand() |> Path.absname()
 
@@ -1997,6 +2004,50 @@ defmodule Llm.ToolRouter do
     ext = Path.extname(path)
     ext in extensions or String.downcase(ext) in extensions or
       (extensions == Llm.SourceTypes.search_extensions() and Llm.SourceTypes.indexable?(path))
+  end
+
+  # Only send bytes that the scoped file reader has already approved. No
+  # workspace path or model-supplied program is passed to the parser.
+  defp parsed_outline(%{start_line: 1, truncated: false} = page) do
+    language = Llm.SourceTypes.language(page.path)
+    interpreter = System.get_env("LLM_PARSER_PYTHON", "/usr/bin/python3")
+    helper = Application.app_dir(:llm, "priv/source_outline.py")
+    fallback = %{parser: "lexical", symbols: []}
+
+    if language != "elixir" and Path.type(interpreter) == :absolute and
+         File.regular?(helper) and File.regular?(interpreter) do
+      args = ["-I", helper, language, Integer.to_string(byte_size(page.content))]
+      port = Port.open({:spawn_executable, String.to_charlist(interpreter)}, [
+        :binary, :exit_status, :use_stdio, :hide, {:args, Enum.map(args, &String.to_charlist/1)}
+      ])
+      try do
+        Port.command(port, page.content)
+        with {:ok, json} <- outline_output(port, ""),
+             {:ok, %{"parser" => parser, "symbols" => symbols}} when is_list(symbols) <- Jason.decode(json) do
+          %{parser: parser, symbols: Enum.take(symbols, 80)}
+        else
+          _ -> fallback
+        end
+      after
+        if Port.info(port), do: Port.close(port)
+      end
+    else
+      fallback
+    end
+  rescue
+    _ -> %{parser: "lexical", symbols: []}
+  end
+  defp parsed_outline(_), do: %{parser: "lexical", symbols: []}
+
+  defp outline_output(port, acc) do
+    receive do
+      {^port, {:data, chunk}} when byte_size(acc) + byte_size(chunk) <= 65_536 ->
+        outline_output(port, acc <> chunk)
+      {^port, {:exit_status, 0}} -> {:ok, acc}
+      {^port, _} -> :error
+    after
+      3000 -> :error
+    end
   end
 
   defp declaration_candidate?(raw) when byte_size(raw) <= 240 do
