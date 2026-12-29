@@ -11,6 +11,7 @@ defmodule Llm.Investigation do
 
   @read ~w(editor_read_file editor_read_symbol)
   @safe @read ++ ~w(editor_search_workspace editor_search_text editor_list_files
+    editor_workspace_languages editor_source_outline
     editor_find_symbol editor_find_references editor_git_diff editor_git_diff_stat
     editor_git_log editor_git_blame)
   @checkpoint "record_evidence"
@@ -33,6 +34,12 @@ defmodule Llm.Investigation do
     }
   }
 
+  @doc "Opt in to evidence-backed reviews for local inference independently of Venice."
+  @spec local_enabled?() :: boolean()
+  def local_enabled? do
+    Llm.backend() in [:http, :cpp] and System.get_env("LLM_SYMBRELLA") == "1"
+  end
+
   @spec read_tools([map()]) :: [map()]
   def read_tools(tools), do: Enum.filter(tools, &(name(&1) in @safe))
 
@@ -42,13 +49,13 @@ defmodule Llm.Investigation do
       question when is_binary(question) and question != "" ->
         tools = read_tools(opts[:tools])
         memory = open_memory(opts, tools, question)
-        v6 = not is_nil(memory) and System.get_env("VENICE_V6") == "1"
+        v6 = not is_nil(memory) and (local_enabled?() or System.get_env("VENICE_V6") == "1")
         plan = plan(question)
         plan = if v6, do: Review.objectives(plan), else: plan
         state = %{sources: [], plan: plan, seen: MapSet.new(), lines: %{}, notes: [], checked: %{},
                   stale: 0, recent: [], overlaps: 0}
         evidence =
-          if memory && System.get_env("VENICE_EVIDENCE") != "0", do: Evidence.new(plan)
+          if memory && (local_enabled?() or System.get_env("VENICE_EVIDENCE") != "0"), do: Evidence.new(plan)
 
         state = Map.merge(state, %{memory: memory, evidence: evidence, v6: v6, reduced: 0})
         state =
@@ -66,7 +73,7 @@ defmodule Llm.Investigation do
 
         state = discover(state, question, tools)
         state =
-          if state[:preflight] && System.get_env("VENICE_V75") != "0" do
+          if state[:preflight] && (local_enabled?() or System.get_env("VENICE_V75") != "0") do
             Map.put(state, :retention, RetainedEvidence.new([question]))
           else
             state
@@ -109,7 +116,7 @@ defmodule Llm.Investigation do
   end
 
   defp discover(%{v6: true, evidence: %{}} = s, question, tools) do
-    if System.get_env("VENICE_V7") == "1" do
+    if local_enabled?() or System.get_env("VENICE_V7") == "1" do
       Llm.Preflight.run(s, question, Enum.map(tools, &name/1), &Llm.ToolRouter.call/2)
     else
       s
@@ -123,7 +130,7 @@ defmodule Llm.Investigation do
   defp discover(s, _, _), do: s
 
   defp open_memory(opts, tools, question) do
-    if System.get_env("VENICE_SYMBRELLA") == "1" and
+    if (local_enabled?() or System.get_env("VENICE_SYMBRELLA") == "1") and
          is_binary(opts[:workspace_root]) and
          Enum.any?(tools, &(name(&1) == "editor_read_file")) do
       dir = Path.join(:filename.basedir(:user_cache, "editor_umbrella"), "symbrella-v1")
