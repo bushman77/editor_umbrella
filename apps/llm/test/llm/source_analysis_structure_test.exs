@@ -1,5 +1,5 @@
 defmodule Llm.SourceAnalysisStructureTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
   alias Llm.SourceAnalysis
 
@@ -237,6 +237,8 @@ defmodule Llm.SourceAnalysisStructureTest do
     end
     """
 
+    # Load parser dependencies before measuring the VM-wide counter.
+    SourceAnalysis.analyze(String.replace(source, Integer.to_string(unique), "warmup"))
     before = :erlang.system_info(:atom_count)
     analysis = SourceAnalysis.analyze(source)
     after_count = :erlang.system_info(:atom_count)
@@ -244,5 +246,10 @@ defmodule Llm.SourceAnalysisStructureTest do
     assert analysis.defined_modules == ["Atomless#{unique}.Mod#{unique}"]
     assert [%{name: "fresh_fun_" <> _}] = analysis.symbols
     assert after_count == before
+
+    for name <- ["Elixir.Atomless#{unique}.Mod#{unique}", "Atomless#{unique}", "Mod#{unique}",
+                 "fresh_fun_#{unique}", "fresh_arg_#{unique}", "fresh_atom_#{unique}"] do
+      assert_raise ArgumentError, fn -> String.to_existing_atom(name) end
+    end
   end
 end
