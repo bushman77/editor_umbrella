@@ -1,0 +1,100 @@
+defmodule Llm.PreflightTest do
+  use ExUnit.Case, async: true
+  alias Llm.{Investigation, Preflight}
+  alias SymbrellaCore.Evidence
+
+  @path "elixir/apps/demo/lib/demo/application.ex"
+  @source "defmodule Demo.Application do\n  @doc \"Start\"\n  def start(_, _), do: :ok\nend\n"
+  @question "Identify the architecture, entry points and incomplete implementations."
+  @tools ~w(editor_find_symbol editor_read_file editor_list_files editor_search_workspace)
+
+  defp state do
+    %{memory: %{root: "/example", items: [], cues: MapSet.new(), round: 0, recalled: []},
+      evidence: Evidence.new([@question]), lines: %{}, plan: [@question], checked: %{},
+      v6: true, reduced: 0, sources: [], notes: [], stale: 0, seen: MapSet.new(),
+      recent: [], overlaps: 0}
+  end
+
+  defp page(text) do
+    %{path: @path, start_line: 1, content: text, byte_size: byte_size(text), truncated: false}
+  end
+
+  defp router("editor_find_symbol", %{"name" => "start"}) do
+    {:ok, %{symbols: [%{path: @path, name: "start", module: "Demo.Application",
+                        arity: 2, start_line: 2, def_line: 3}]}}
+  end
+
+  defp router("editor_find_symbol", _), do: {:ok, %{symbols: []}}
+  defp router("editor_list_files", _), do: {:ok, %{files: [%{path: @path}, %{path: "../bad.ex"}]}}
+  defp router("editor_search_workspace", _), do: {:ok, %{matches: []}}
+  defp router("editor_read_file", %{"path" => @path, "root" => "/example"}), do: {:ok, page(@source)}
+
+  test "definition line wins over doc offset and only excerpts are available for citation" do
+    s = Preflight.run(state(), @question, @tools, &router/2)
+    assert s.discovery.queries == 5
+    assert s.discovery.misses == 4
+    assert s.discovery.agreements == 1
+    assert s.discovery.mismatches == 0
+    assert s.checked == %{}
+    assert Map.has_key?(s.lines, {@path, 3})
+    refute Map.has_key?(s.lines, {@path, 2})
+    assert [%{content: guide}] = Investigation.guide([], ledger: s)
+    assert guide =~ "local_source_lines"
+    assert guide =~ "def start"
+    refute guide =~ "@doc"
+
+    args = %{"objective" => 1, "path" => @path, "line" => 3, "finding" => "Defines start/2"}
+    call = %{name: "record_evidence", arguments: args}
+    assert %{ok: true, result: result} = Investigation.execute(call, [ledger: s], fn _ -> flunk() end)
+    assert result.quote == "def start(_, _), do: :ok"
+  end
+
+  test "an unavailable index falls back to permitted source reads" do
+    s = Preflight.run(state(), @question, @tools, fn
+      "editor_find_symbol", _ -> {:error, :not_indexed}
+      name, args -> router(name, args)
+    end)
+    assert s.discovery.errors == 5
+    assert s.discovery.agreements == 0
+    assert s.discovery.files == 1
+    assert s.preflight != []
+  end
+
+  test "unavailable tools never reach the router" do
+    s = Preflight.run(state(), @question, [], fn name, _ -> send(self(), {:called, name}) end)
+    refute_received {:called, _}
+    assert s.preflight == []
+  end
+
+  test "marker search reads a bounded excerpt at its real line number" do
+    s = Preflight.run(state(), "Check incomplete work", @tools, fn
+      "editor_search_workspace", _ -> {:ok, %{matches: [%{path: "lib/stub.ex", line: 103}]}}
+      "editor_read_file", %{"path" => "lib/stub.ex", "start_line" => 91} ->
+        {:ok, %{path: "lib/stub.ex", start_line: 91, content: String.duplicate("\n", 12) <> "# TODO: port adapter\n",
+                byte_size: 4000, truncated: false}}
+    end)
+    assert ["lib/stub.ex", 103, "# TODO: port adapter"] in s.preflight
+    assert s.checked == %{}
+    assert Evidence.summary(s.evidence).verified == 0
+  end
+
+  test "wrong arity is flagged even at the correct source line" do
+    s = Preflight.run(state(), @question, @tools, fn
+      "editor_read_file", _ -> {:ok, page(String.replace(@source, "_, _", "_"))}
+      name, args -> router(name, args)
+    end)
+    assert s.discovery.agreements == 0
+    assert s.discovery.mismatches == 1
+  end
+
+  test "a later edit removes earlier excerpts and invalidates checkpoints" do
+    s = Preflight.run(state(), @question, @tools, &router/2)
+    s = %{s | checked: %{1 => %{"path" => @path, "line" => 3}}}
+    changed = page(String.replace(@source, "start", "other"))
+    msg = %{content: Jason.encode!(%{ok: true, result: changed})}
+    next = Investigation.advance(s, [%{name: "editor_read_file"}], [%{}, msg])
+    assert next.preflight == []
+    assert next.checked == %{}
+    assert Evidence.summary(next.evidence).corroborated == 0
+  end
+end

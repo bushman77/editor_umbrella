@@ -1,0 +1,69 @@
+{
+  "model": "qwen-4-35b-a3b",
+  "summary": {
+    "passed": 0,
+    "reported_usd": 0.00145204,
+    "controls": 0,
+    "status_counts": {
+      "invalid_format": 1
+    },
+    "scorable": 0,
+    "attempted": 1,
+    "correct_answers": 0,
+    "valid_citations": 0,
+    "submitted_citations": 0,
+    "seeded_defects": 0,
+    "supported_detections": 0,
+    "false_alarms": 0,
+    "errors_or_invalid": 1,
+    "costs_complete": true,
+    "usd_per_pass": null
+  },
+  "suite": "groundside-v1.2",
+  "backend": "venice",
+  "evidence": true,
+  "limit_usd": 0.02,
+  "planned": 1,
+  "symbrella": true,
+  "results": [
+    {
+      "id": "groundside_003",
+      "input": 12061,
+      "output": 3232,
+      "status": "invalid_format",
+      "group": "discovery",
+      "requests": 3,
+      "matched": 0,
+      "passed": false,
+      "correct": false,
+      "cited": false,
+      "missing_groups": [
+        [
+          "apps/spacenova/lib/spacenova/story/groundside.ex",
+          30,
+          39
+        ]
+      ],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 0.00145204,
+      "answer": null,
+      "citations": [],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "observed_lines": 131,
+      "observed_groups": [
+        true
+      ],
+      "response_shape": {
+        "lines": 1,
+        "answer_marker": false,
+        "cite_marker": false,
+        "visible_chars": 95,
+        "single_token": false
+      },
+      "elapsed_ms": 12198
+    }
+  ]
+}

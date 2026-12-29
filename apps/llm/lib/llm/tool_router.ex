@@ -1402,6 +1402,7 @@ defmodule Llm.ToolRouter do
       delegate_to: Map.get(hit, :delegate_to),
       path: hit.path,
       start_line: hit.start_line,
+      def_line: Map.get(hit, :def_line),
       end_line: hit.end_line
     }
 

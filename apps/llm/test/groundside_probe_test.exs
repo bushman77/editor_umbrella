@@ -64,6 +64,10 @@ defmodule Llm.GroundsideProbeTest do
     refute instruction =~ "sol.groundside"
     refute instruction =~ "Report unresolved items explicitly"
     assert row.observed_lines == 9
+    assert row.observed_groups == [true, true]
+    assert row.final_groups == [true, true]
+    assert [%{pages: [false, false]}, %{pages: [true, true]}] = row.evidence_timeline
+    refute Map.has_key?(row, :frames)
     assert row.response_shape.answer_marker
     refute Map.has_key?(row, :visible)
     assert row.input == 200
@@ -89,6 +93,21 @@ defmodule Llm.GroundsideProbeTest do
     row = Probe.run(ctx.files, ctx.q, 0.25)
     assert row.status == :invalid_format
     assert row.response_shape.lines == 1
+    assert row.observed_groups == [false, false]
+    refute row.response_shape.single_token
+    assert row.response_shape.visible_chars == 16
     refute Jason.encode!(row) =~ "A prose response"
+  end
+
+  test "function instructions specify bare name without changing strict grading" do
+    {_, cases} = Groundside.load!()
+    q = Enum.find(cases, &(&1["id"] == "groundside_003"))
+    prompt = Groundside.question(q)
+    assert prompt =~ "Omit the module prefix"
+    refute prompt =~ "entry_path"
+    loc = "apps/spacenova/lib/spacenova/story/groundside.ex:33"
+    seen = MapSet.new([loc])
+    refute Groundside.grade(q, "ANSWER Groundside.entry_path/1\nCITE #{loc}", seen).passed
+    assert Groundside.grade(q, "ANSWER entry_path/1\nCITE #{loc}", seen).passed
   end
 end

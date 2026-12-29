@@ -303,12 +303,22 @@ defmodule EditorWeb.EditorLive do
   end
 
   @impl true
+  def handle_event("llm_mode", %{"mode" => mode}, socket)
+      when mode in ~w(investigate plan implement) do
+    if socket.assigns.llm_loading? do
+      {:noreply, socket}
+    else
+      {:noreply, assign(socket, :llm_mode, mode)}
+    end
+  end
+
+  def handle_event("llm_mode", _, socket), do: {:noreply, socket}
+
   def handle_event("open_llm", _params, socket) do
     {:noreply,
      socket
      |> LlmImage.refresh()
      |> assign(:llm_modal_open?, true)
-     |> assign(:llm_loading?, false)
      |> assign(:llm_error, nil)}
   end
 
@@ -318,7 +328,7 @@ defmodule EditorWeb.EditorLive do
      socket
      |> LlmImage.clear()
      |> assign(:llm_modal_open?, false)
-     |> assign(:llm_loading?, false)}
+     |> assign(:llm_mode, "investigate")}
   end
 
   @impl true
@@ -380,7 +390,10 @@ defmodule EditorWeb.EditorLive do
   end
 
   def handle_event("ask_llm", %{"llm" => %{"question" => question}}, socket) do
-    request_assigns = llm_request_assigns(socket.assigns)
+    mode = socket.assigns.llm_mode
+    request_assigns = Map.put(llm_request_assigns(socket.assigns), :llm_mode, mode)
+    owner = self()
+    ref = make_ref()
     question = String.trim(question || "")
 
     question =
@@ -393,10 +406,15 @@ defmodule EditorWeb.EditorLive do
       {:noreply,
        socket
        |> EditorLlm.apply_updates(prepared.socket_updates)
+       |> assign(:llm_run_ref, ref)
+       |> assign(:llm_stats, %{mode: mode})
+       |> assign(:llm_mode, if(mode == "implement", do: "investigate", else: mode))
        |> assign(:llm_form, to_form(%{"question" => ""}, as: :llm))
        |> push_event("editor:clear_llm_input", %{})
        |> start_async(:ask_llm, fn ->
-         EditorLlm.tool_agent_chat(request_assigns, question, image)
+         Llm.VeniceRun.watch(owner, ref, fn ->
+           EditorLlm.tool_agent_chat(request_assigns, question, image)
+         end)
        end)}
     else
       {:noop, :loading} -> {:noreply, socket}
@@ -658,6 +676,14 @@ defmodule EditorWeb.EditorLive do
   end
 
   @impl true
+  def handle_info({:llm_progress, ref, stats}, socket) do
+    if ref == socket.assigns.llm_run_ref do
+      {:noreply, update(socket, :llm_stats, &Map.merge(&1, stats))}
+    else
+      {:noreply, socket}
+    end
+  end
+
   def handle_info({:open_files_updated, cached_open_files}, socket) do
     {:noreply, assign(socket, :cached_open_files, cached_open_files)}
   end
@@ -1458,12 +1484,12 @@ defmodule EditorWeb.EditorLive do
           >
           </div>
 
-          <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div class="fixed inset-0 z-50 flex">
             <div
               id="llm-modal"
-              class="llm-crt flex h-[70vh] w-full max-w-3xl flex-col overflow-hidden rounded-lg"
+              class="llm-crt flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
             >
-              <div class="llm-crt-header flex items-center justify-between px-4 py-3">
+              <div class="llm-crt-header flex shrink-0 items-center justify-between gap-3 px-4 py-3">
                 <div class="min-w-0">
                   <div class="llm-crt-title text-sm font-semibold uppercase">Ask LLM</div>
                   <div class="llm-crt-muted truncate text-xs">
@@ -1503,6 +1529,62 @@ defmodule EditorWeb.EditorLive do
               </div>
 
               <div class="llm-crt-body flex min-h-0 flex-1 flex-col">
+                <div class="shrink-0 space-y-1 px-4 py-2 text-xs" id="llm-controls">
+                  <div :if={!@llm_loading?} class="flex flex-wrap items-center gap-2">
+                    <button
+                      :for={{mode, label} <- [{"investigate", "Investigate"}, {"plan", "Plan"}, {"implement", "Implement"}]}
+                      type="button"
+                      id={"llm-mode-" <> mode}
+                      phx-click="llm_mode"
+                      phx-value-mode={mode}
+                      aria-pressed={to_string(@llm_mode == mode)}
+                      class={["llm-crt-button rounded px-2 py-1", @llm_mode == mode && "font-bold underline"]}
+                    >
+                      {label}
+                    </button>
+                    <span :if={@llm_mode != "implement"}>Read-only tools</span>
+                    <strong :if={@llm_mode == "implement"} class="text-amber-400">
+                      Next request can write files and run commands
+                    </strong>
+                  </div>
+                  <div :if={@llm_stats[:mode]} id="llm-run-stats" class="llm-crt-muted">
+                    {if @llm_loading?, do: "Running", else: "Last run"} · {@llm_stats.mode}
+                    <span :if={@llm_stats[:calls]}>
+                      · {@llm_stats.calls} requests · {@llm_stats.input} in / {@llm_stats.output} out
+                      · USD {@llm_stats.usd} · {@llm_stats.diem} DIEM
+                      · {@llm_stats.tools} tools · {@llm_stats.duplicates} repeated reads
+                      <strong :if={@llm_stats.missing > 0}>Usage incomplete</strong>
+                    </span>
+                    <span :if={@llm_stats[:objectives]}>
+                      · {if @llm_stats.evidence, do: "Symbrella evidence", else: "Basic investigation"}
+                      <span :if={@llm_stats[:retention]}>V7.5 · {@llm_stats.retained_count} retained lines</span>
+                      <span :if={@llm_stats[:v6] && !@llm_stats[:retention]}>{if @llm_stats[:preflight], do: "V7.2", else: "V6"}</span>
+                      <span :if={@llm_stats[:v6]}>· {@llm_stats.reduced} compacted reads</span>
+                      · {@llm_stats.quotes}/{@llm_stats.objectives} objectives with quotes
+                      <span :if={@llm_stats[:preflight]}>
+                        · {@llm_stats[:attempts] || 0} checkpoint calls, {@llm_stats[:rejected] || 0} rejected,
+                        {@llm_stats[:final_quotes] || 0} added from final text
+                      </span>
+                    </span>
+                    <span :if={@llm_stats[:preflight]} id="llm-index-stats">
+                      · Local scan {@llm_stats.preflight.files} files
+                      · Index {@llm_stats.preflight.queries} symbol queries,
+                      {@llm_stats.preflight.hits} candidates, {@llm_stats.preflight.misses} misses,
+                      {@llm_stats.preflight.errors} errors, {@llm_stats.preflight.refs} reference leads,
+                      {@llm_stats.preflight.agreements} matches, {@llm_stats.preflight.mismatches} possible mismatches
+                    </span>
+                    <span :if={@llm_stats[:citations]}>
+                      <%= if @llm_stats.citations == 0 do %>
+                        · No citations recognized
+                      <% else %>
+                        · {@llm_stats.covered}/{@llm_stats.citations} citations covered
+                        <span :if={@llm_stats[:late_locations]}>
+                          · {@llm_stats.late_locations} distinct ranges located afterward (excluded)
+                        </span>
+                      <% end %>
+                    </span>
+                  </div>
+                </div>
                 <% modal_messages = EditorLlm.modal_messages(assigns) %>
 
                 <div id="llm-conversation-pane" class="min-h-0 flex-1 overflow-y-auto px-4 py-4">
@@ -1523,9 +1605,9 @@ defmodule EditorWeb.EditorLive do
                       :for={message <- modal_messages}
                       id={"llm-message-#{message.id}"}
                       class={[
-                        "max-w-[92%] rounded px-3 py-2 text-sm leading-6",
+                        "min-w-0 max-w-full rounded px-3 py-2 text-sm leading-6 [overflow-wrap:anywhere]",
                         message.role == "user" && "llm-crt-user-message self-end",
-                        message.role != "user" && "llm-crt-assistant-message self-start",
+                        message.role != "user" && "llm-crt-assistant-message w-full self-start",
                         message.pending? && "opacity-75"
                       ]}
                     >
@@ -1696,7 +1778,7 @@ defmodule EditorWeb.EditorLive do
     <%= for item <- @items do %>
       <%= case item do %>
         <% {:text, text} -> %>
-          {text}
+          {EditorWeb.ChatText.decode(text)}
         <% {:code, code} -> %>
           <code class="rounded bg-base-200 px-1 py-0.5 font-mono text-[0.9em]">{code}</code>
         <% {:strong, children} -> %>
@@ -1905,6 +1987,7 @@ defmodule EditorWeb.EditorLive do
     |> assign(:form, to_form(%{"folder_path" => cwd}, as: :explorer))
     |> assign(:editor_form, to_form(%{"content" => ""}, as: :editor))
     |> EditorLlm.assign_defaults(cwd)
+    |> reset_llm_mode()
     |> WorkspaceProjects.assign_defaults()
     |> SettingsMenu.assign_defaults()
     |> assign(:cwd_git_status, nil)
@@ -1923,8 +2006,12 @@ defmodule EditorWeb.EditorLive do
     end
   end
 
+  defp reset_llm_mode(socket) do
+    assign(socket, llm_mode: "investigate", llm_run_ref: nil, llm_stats: %{})
+  end
+
   defp reset_llm_conversation(socket, cwd),
-    do: socket |> LlmImage.clear() |> EditorLlm.reset_conversation(cwd)
+    do: socket |> reset_llm_mode() |> LlmImage.clear() |> EditorLlm.reset_conversation(cwd)
 
   defp delete_active_llm_conversation(socket) do
     Llm.Conversation.delete(socket.assigns.llm_conversation_id)
@@ -1986,6 +2073,7 @@ defmodule EditorWeb.EditorLive do
   defp clear_editor(socket) do
     socket
     |> EditorState.clear()
+    |> reset_llm_mode()
     |> assign(:llm_modal_open?, false)
     |> assign(:llm_loading?, false)
     |> assign(:llm_response, nil)

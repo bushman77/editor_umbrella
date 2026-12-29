@@ -118,6 +118,22 @@ defmodule Llm.ToolLoop do
       {:ok, completion} ->
         {:ok, completion}
 
+      {:error, {:reasoning_only, "length"}} = error ->
+        case {Llm.backend(), opts[:ledger]} do
+          {:venice, %{} = ledger} ->
+            if System.get_env("VENICE_RECOVER_LENGTH") == "1" and Llm.VeniceRun.allow() == :ok do
+              case finalize_from_context(messages, opts, :output_limit) do
+                {:ok, text} when is_binary(text) -> {:ok, text}
+                _ -> partial_report(ledger, :output_limit)
+              end
+            else
+              partial_report(ledger, :output_limit)
+            end
+
+          _ ->
+            error
+        end
+
       {:error, reason} ->
         {:error, reason}
     end
@@ -218,19 +234,33 @@ defmodule Llm.ToolLoop do
     limit =
       if opts[:ledger] do
         # Share a bounded allowance across a batch. Preserve cursors via Page.
-        chars = if opts[:ledger].stale > 0, do: 16_000, else: 40_000
+        chars =
+          cond do
+            opts[:ledger][:v6] -> 14_000
+            opts[:ledger].stale > 0 -> 16_000
+            true -> 40_000
+          end
         min(limit, max(2_000, div(chars, max(length(tool_calls), 1))))
       else
         limit
       end
 
+    execute = fn call -> Investigation.execute(call, opts, &execute_tool_call/1) end
+    encode = fn result, call ->
+      result
+      |> annotate_tool_result(call.name)
+      |> tool_result_message(call, limit)
+    end
+
     tool_messages =
-      Enum.map(tool_calls, fn tool_call ->
-        tool_call
-        |> Investigation.execute(opts, &execute_tool_call/1)
-        |> annotate_tool_result(tool_call.name)
-        |> tool_result_message(tool_call, limit)
-      end)
+      if opts[:ledger][:v6] do
+        results = Llm.Review.batch(tool_calls, execute)
+        Enum.zip_with(results, tool_calls, fn result, call ->
+          encode.(Llm.Review.compact(result, call, opts[:ledger]), call)
+        end)
+      else
+        Enum.map(tool_calls, fn call -> encode.(execute.(call), call) end)
+      end
 
     batch = [assistant_message | tool_messages]
 
@@ -445,7 +475,7 @@ defmodule Llm.ToolLoop do
   thousands of characters back, and small models otherwise answer whatever
   they were investigating last instead of what was asked.
   """
-  @spec final_answer_instruction([message()], pos_integer() | :context_full | :evidence_ready | :cost_reserve | :no_progress) :: String.t()
+  @spec final_answer_instruction([message()], pos_integer() | :context_full | :evidence_ready | :cost_reserve | :no_progress | :output_limit | :review_target) :: String.t()
   def final_answer_instruction(messages, reason) when is_list(messages) do
     question_section =
       case original_question(messages) do
@@ -455,6 +485,8 @@ defmodule Llm.ToolLoop do
 
     why =
       case reason do
+        :review_target -> "The review reached its soft usage target. Label missing evidence."
+        :output_limit -> "The previous request ran out of output tokens. Answer briefly from existing evidence."
         :evidence_ready -> "Each objective has a cited finding. Check its interpretation."
         :cost_reserve -> "The remaining budget is reserved for this answer."
         :no_progress -> "Three rounds added no new evidence."
@@ -623,7 +655,7 @@ defmodule Llm.ToolLoop do
     **Incomplete review — local evidence summary only.**
 
     Tool stop: #{stop}. The model exhausted its output allowance before producing a visible answer.
-    No retry was made. Recorded findings still require review.
+    Recorded findings still require review.
 
     #{objectives}
 

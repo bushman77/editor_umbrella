@@ -1,0 +1,9482 @@
+{
+  "model": "qwen-4-35b-a3b",
+  "summary": {
+    "passed": 28,
+    "reported_usd": 0.03126252,
+    "attempted": 30,
+    "controls": 5,
+    "correct_answers": 29,
+    "costs_complete": true,
+    "errors_or_invalid": 0,
+    "false_alarms": 0,
+    "scorable": 30,
+    "seeded_defects": 5,
+    "status_counts": {
+      "answered": 30
+    },
+    "submitted_citations": 38,
+    "supported_detections": 5,
+    "usd_per_pass": 0.0011165185714285715,
+    "valid_citations": 36
+  },
+  "suite": "groundside-v1.2",
+  "backend": "venice",
+  "evidence": true,
+  "limit_usd": 0.1,
+  "planned": 30,
+  "symbrella": true,
+  "assisted_passed": 29,
+  "results": [
+    {
+      "id": "groundside_001",
+      "input": 23934,
+      "output": 1089,
+      "status": "answered",
+      "group": "discovery",
+      "requests": 6,
+      "matched": 2,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story/groundside.ex:12",
+          "apps/spacenova/lib/spacenova/story/groundside.ex:17"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 0.0012840599999999998,
+      "answer": "sol.groundside",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:12",
+        "apps/spacenova/lib/spacenova/story/groundside.ex:17"
+      ],
+      "required_groups": 2,
+      "seeded": false,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false,
+            false
+          ],
+          "combined": [
+            false,
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false,
+            false
+          ],
+          "retained": [
+            false,
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false,
+            false
+          ],
+          "combined": [
+            false,
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false,
+            false
+          ],
+          "retained": [
+            false,
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true,
+            true
+          ],
+          "combined": [
+            true,
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true,
+            true
+          ],
+          "retained": [
+            true,
+            true
+          ]
+        },
+        {
+          "excerpts": [
+            true,
+            true
+          ],
+          "combined": [
+            true,
+            true
+          ],
+          "forced": false,
+          "pages": [
+            false,
+            false
+          ],
+          "retained": [
+            true,
+            true
+          ]
+        },
+        {
+          "excerpts": [
+            true,
+            true
+          ],
+          "combined": [
+            true,
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true,
+            true
+          ],
+          "retained": [
+            true,
+            true
+          ]
+        },
+        {
+          "excerpts": [
+            true,
+            true
+          ],
+          "combined": [
+            true,
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true,
+            true
+          ],
+          "retained": [
+            true,
+            true
+          ]
+        }
+      ],
+      "final_groups": [
+        true,
+        true
+      ],
+      "observed_groups": [
+        true,
+        true
+      ],
+      "observed_lines": 30,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 130
+      },
+      "elapsed_ms": 8559,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story/groundside.ex": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30
+          ]
+        },
+        "digest": "05983BDEB928270B2DC7F8F3DE8852F29206460EFEB9F77744922EB54D7F0F73"
+      }
+    },
+    {
+      "id": "groundside_002",
+      "input": 13339,
+      "output": 528,
+      "status": "answered",
+      "group": "discovery",
+      "requests": 3,
+      "matched": 2,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story/groundside.ex:13",
+          "apps/spacenova/lib/spacenova/story/groundside.ex:18"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 6.9196e-4,
+      "answer": "8",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:13",
+        "apps/spacenova/lib/spacenova/story/groundside.ex:18"
+      ],
+      "required_groups": 2,
+      "seeded": false,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false,
+            false
+          ],
+          "combined": [
+            false,
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false,
+            false
+          ],
+          "retained": [
+            false,
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false,
+            false
+          ],
+          "combined": [
+            false,
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false,
+            false
+          ],
+          "retained": [
+            false,
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true,
+            true
+          ],
+          "combined": [
+            true,
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true,
+            true
+          ],
+          "retained": [
+            true,
+            false
+          ]
+        }
+      ],
+      "final_groups": [
+        true,
+        true
+      ],
+      "observed_groups": [
+        true,
+        true
+      ],
+      "observed_lines": 131,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 117
+      },
+      "elapsed_ms": 3374,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story/groundside.ex": [
+            37,
+            69,
+            118,
+            70,
+            108,
+            62,
+            20,
+            116,
+            56,
+            75,
+            114,
+            45,
+            65,
+            79,
+            60,
+            124,
+            74,
+            128,
+            80,
+            53,
+            59,
+            96,
+            43,
+            104,
+            109,
+            3,
+            10,
+            42,
+            17,
+            120,
+            40,
+            18,
+            130,
+            85,
+            84,
+            103,
+            73,
+            63,
+            86,
+            1,
+            71,
+            115,
+            98,
+            44,
+            19,
+            88,
+            50,
+            129,
+            31,
+            28,
+            30,
+            91,
+            25,
+            102,
+            87,
+            90,
+            48,
+            27,
+            29,
+            57,
+            106,
+            113,
+            26,
+            99,
+            67,
+            39,
+            24,
+            54,
+            72,
+            8,
+            64,
+            46,
+            35,
+            127,
+            11,
+            15,
+            82,
+            100,
+            2,
+            58,
+            4,
+            5,
+            110,
+            68,
+            23,
+            34,
+            76,
+            6,
+            41,
+            9,
+            51,
+            122,
+            52,
+            36,
+            105,
+            7,
+            93,
+            112,
+            12,
+            101,
+            97,
+            107,
+            92,
+            94,
+            111,
+            119,
+            33,
+            61,
+            22,
+            77,
+            125,
+            14,
+            123,
+            89,
+            66,
+            126,
+            117,
+            32,
+            55,
+            83,
+            81,
+            21,
+            78,
+            47,
+            49,
+            13,
+            131,
+            38,
+            95,
+            16,
+            121
+          ]
+        },
+        "digest": "05983BDEB928270B2DC7F8F3DE8852F29206460EFEB9F77744922EB54D7F0F73"
+      }
+    },
+    {
+      "id": "groundside_003",
+      "input": 25473,
+      "output": 1068,
+      "status": "answered",
+      "group": "discovery",
+      "requests": 6,
+      "matched": 1,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story/groundside.ex:33"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 0.0013393200000000002,
+      "answer": "entry_path/1",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:33"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": true,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        }
+      ],
+      "final_groups": [
+        true
+      ],
+      "observed_groups": [
+        true
+      ],
+      "observed_lines": 131,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 76
+      },
+      "elapsed_ms": 8548,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story/groundside.ex": [
+            37,
+            69,
+            118,
+            70,
+            108,
+            62,
+            20,
+            116,
+            56,
+            75,
+            114,
+            45,
+            65,
+            79,
+            60,
+            124,
+            74,
+            128,
+            80,
+            53,
+            59,
+            96,
+            43,
+            104,
+            109,
+            3,
+            10,
+            42,
+            17,
+            120,
+            40,
+            18,
+            130,
+            85,
+            84,
+            103,
+            73,
+            63,
+            86,
+            1,
+            71,
+            115,
+            98,
+            44,
+            19,
+            88,
+            50,
+            129,
+            31,
+            28,
+            30,
+            91,
+            25,
+            102,
+            87,
+            90,
+            48,
+            27,
+            29,
+            57,
+            106,
+            113,
+            26,
+            99,
+            67,
+            39,
+            24,
+            54,
+            72,
+            8,
+            64,
+            46,
+            35,
+            127,
+            11,
+            15,
+            82,
+            100,
+            2,
+            58,
+            4,
+            5,
+            110,
+            68,
+            23,
+            34,
+            76,
+            6,
+            41,
+            9,
+            51,
+            122,
+            52,
+            36,
+            105,
+            7,
+            93,
+            112,
+            12,
+            101,
+            97,
+            107,
+            92,
+            94,
+            111,
+            119,
+            33,
+            61,
+            22,
+            77,
+            125,
+            14,
+            123,
+            89,
+            66,
+            126,
+            117,
+            32,
+            55,
+            83,
+            81,
+            21,
+            78,
+            47,
+            49,
+            13,
+            131,
+            38,
+            95,
+            16,
+            121
+          ]
+        },
+        "digest": "05983BDEB928270B2DC7F8F3DE8852F29206460EFEB9F77744922EB54D7F0F73"
+      }
+    },
+    {
+      "id": "groundside_004",
+      "input": 21944,
+      "output": 2196,
+      "status": "answered",
+      "group": "discovery",
+      "requests": 5,
+      "matched": 1,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story/groundside.ex:53"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 0.0015365600000000002,
+      "answer": "transition/2",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:53"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            false
+          ]
+        }
+      ],
+      "final_groups": [
+        true
+      ],
+      "observed_groups": [
+        true
+      ],
+      "observed_lines": 131,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 76
+      },
+      "elapsed_ms": 10515,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story/groundside.ex": [
+            37,
+            69,
+            118,
+            70,
+            108,
+            62,
+            20,
+            116,
+            56,
+            75,
+            114,
+            45,
+            65,
+            79,
+            60,
+            124,
+            74,
+            128,
+            80,
+            53,
+            59,
+            96,
+            43,
+            104,
+            109,
+            3,
+            10,
+            42,
+            17,
+            120,
+            40,
+            18,
+            130,
+            85,
+            84,
+            103,
+            73,
+            63,
+            86,
+            1,
+            71,
+            115,
+            98,
+            44,
+            19,
+            88,
+            50,
+            129,
+            31,
+            28,
+            30,
+            91,
+            25,
+            102,
+            87,
+            90,
+            48,
+            27,
+            29,
+            57,
+            106,
+            113,
+            26,
+            99,
+            67,
+            39,
+            24,
+            54,
+            72,
+            8,
+            64,
+            46,
+            35,
+            127,
+            11,
+            15,
+            82,
+            100,
+            2,
+            58,
+            4,
+            5,
+            110,
+            68,
+            23,
+            34,
+            76,
+            6,
+            41,
+            9,
+            51,
+            122,
+            52,
+            36,
+            105,
+            7,
+            93,
+            112,
+            12,
+            101,
+            97,
+            107,
+            92,
+            94,
+            111,
+            119,
+            33,
+            61,
+            22,
+            77,
+            125,
+            14,
+            123,
+            89,
+            66,
+            126,
+            117,
+            32,
+            55,
+            83,
+            81,
+            21,
+            78,
+            47,
+            49,
+            13,
+            131,
+            38,
+            95,
+            16,
+            121
+          ]
+        },
+        "digest": "05983BDEB928270B2DC7F8F3DE8852F29206460EFEB9F77744922EB54D7F0F73"
+      }
+    },
+    {
+      "id": "groundside_005",
+      "input": 17204,
+      "output": 423,
+      "status": "answered",
+      "group": "discovery",
+      "requests": 4,
+      "matched": 1,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story.ex:316"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 8.1506e-4,
+      "answer": "chapter_progress/1",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story.ex:316"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        }
+      ],
+      "final_groups": [
+        true
+      ],
+      "observed_groups": [
+        true
+      ],
+      "observed_lines": 86,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 72
+      },
+      "elapsed_ms": 3408,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story.ex": [
+            322,
+            342,
+            370,
+            362,
+            352,
+            313,
+            361,
+            356,
+            318,
+            355,
+            295,
+            317,
+            345,
+            380,
+            330,
+            354,
+            337,
+            309,
+            336,
+            333,
+            378,
+            319,
+            371,
+            340,
+            297,
+            351,
+            368,
+            365,
+            300,
+            316,
+            305,
+            367,
+            343,
+            310,
+            349,
+            315,
+            296,
+            369,
+            359,
+            299,
+            360,
+            326,
+            328,
+            341,
+            379,
+            364,
+            312,
+            307,
+            331,
+            334,
+            366,
+            314,
+            335,
+            373,
+            303,
+            332,
+            372,
+            346,
+            306,
+            323,
+            329,
+            347,
+            320,
+            301,
+            338,
+            353,
+            325,
+            344,
+            350,
+            375,
+            308,
+            357,
+            311,
+            374,
+            358,
+            321,
+            377,
+            348,
+            376,
+            324,
+            298,
+            363,
+            302,
+            327,
+            304,
+            339
+          ]
+        },
+        "digest": "05983BDEB928270B2DC7F8F3DE8852F29206460EFEB9F77744922EB54D7F0F73"
+      }
+    },
+    {
+      "id": "groundside_006",
+      "input": 13044,
+      "output": 576,
+      "status": "answered",
+      "group": "routing",
+      "requests": 3,
+      "matched": 2,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story/groundside.ex:30",
+          "apps/spacenova/test/spacenova/story/groundside_test.exs:15"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 6.9456e-4,
+      "answer": "legacy",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:30",
+        "apps/spacenova/test/spacenova/story/groundside_test.exs:15"
+      ],
+      "required_groups": 2,
+      "seeded": false,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false,
+            false
+          ],
+          "combined": [
+            false,
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false,
+            false
+          ],
+          "retained": [
+            false,
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false,
+            false
+          ],
+          "combined": [
+            false,
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false,
+            false
+          ],
+          "retained": [
+            false,
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true,
+            true
+          ],
+          "combined": [
+            true,
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true,
+            true
+          ],
+          "retained": [
+            true,
+            true
+          ]
+        }
+      ],
+      "final_groups": [
+        true,
+        true
+      ],
+      "observed_groups": [
+        true,
+        true
+      ],
+      "observed_lines": 168,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 129
+      },
+      "elapsed_ms": 4246,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story/groundside.ex": [
+            37,
+            69,
+            70,
+            62,
+            20,
+            56,
+            75,
+            45,
+            65,
+            79,
+            60,
+            74,
+            80,
+            53,
+            59,
+            43,
+            3,
+            10,
+            42,
+            17,
+            40,
+            18,
+            85,
+            84,
+            73,
+            63,
+            86,
+            1,
+            71,
+            44,
+            19,
+            88,
+            50,
+            31,
+            28,
+            30,
+            91,
+            25,
+            87,
+            90,
+            48,
+            27,
+            29,
+            57,
+            26,
+            67,
+            39,
+            24,
+            54,
+            72,
+            8,
+            64,
+            46,
+            35,
+            11,
+            15,
+            82,
+            2,
+            58,
+            4,
+            5,
+            68,
+            23,
+            34,
+            76,
+            6,
+            41,
+            9,
+            51,
+            52,
+            36,
+            7,
+            93,
+            12,
+            92,
+            94,
+            33,
+            61,
+            22,
+            77,
+            14,
+            89,
+            66,
+            32,
+            55,
+            83,
+            81,
+            21,
+            78,
+            47,
+            49,
+            13,
+            38,
+            95,
+            16
+          ],
+          "apps/spacenova/test/spacenova/story/groundside_test.exs": [
+            15,
+            38,
+            2,
+            63,
+            61,
+            27,
+            65,
+            7,
+            45,
+            18,
+            34,
+            16,
+            64,
+            68,
+            60,
+            33,
+            51,
+            73,
+            39,
+            41,
+            24,
+            6,
+            9,
+            19,
+            29,
+            5,
+            66,
+            28,
+            35,
+            10,
+            48,
+            40,
+            42,
+            25,
+            11,
+            20,
+            52,
+            72,
+            53,
+            49,
+            55,
+            21,
+            13,
+            37,
+            62,
+            32,
+            1,
+            17,
+            54,
+            22,
+            31,
+            50,
+            36,
+            56,
+            8,
+            12,
+            58,
+            47,
+            43,
+            69,
+            14,
+            59,
+            26,
+            46,
+            57,
+            30,
+            70,
+            67,
+            3,
+            71,
+            4,
+            44,
+            23
+          ]
+        },
+        "digest": "05983BDEB928270B2DC7F8F3DE8852F29206460EFEB9F77744922EB54D7F0F73"
+      }
+    },
+    {
+      "id": "groundside_007",
+      "input": 12285,
+      "output": 6005,
+      "status": "answered",
+      "group": "routing",
+      "requests": 3,
+      "matched": 2,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story/groundside.ex:37",
+          "apps/spacenova/test/spacenova/story/groundside_test.exs:21"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 0.0022928999999999996,
+      "answer": "groundside_recovery",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:37",
+        "apps/spacenova/test/spacenova/story/groundside_test.exs:21"
+      ],
+      "required_groups": 2,
+      "seeded": false,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false,
+            false
+          ],
+          "combined": [
+            false,
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false,
+            false
+          ],
+          "retained": [
+            false,
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false,
+            false
+          ],
+          "combined": [
+            false,
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false,
+            false
+          ],
+          "retained": [
+            false,
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true,
+            true
+          ],
+          "combined": [
+            true,
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true,
+            true
+          ],
+          "retained": [
+            true,
+            true
+          ]
+        }
+      ],
+      "final_groups": [
+        true,
+        true
+      ],
+      "observed_groups": [
+        true,
+        true
+      ],
+      "observed_lines": 204,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 142
+      },
+      "elapsed_ms": 20787,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story/groundside.ex": [
+            37,
+            69,
+            118,
+            70,
+            108,
+            62,
+            20,
+            116,
+            56,
+            75,
+            114,
+            45,
+            65,
+            79,
+            60,
+            124,
+            74,
+            128,
+            80,
+            53,
+            59,
+            96,
+            43,
+            104,
+            109,
+            3,
+            10,
+            42,
+            17,
+            120,
+            40,
+            18,
+            130,
+            85,
+            84,
+            103,
+            73,
+            63,
+            86,
+            1,
+            71,
+            115,
+            98,
+            44,
+            19,
+            88,
+            50,
+            129,
+            31,
+            28,
+            30,
+            91,
+            25,
+            102,
+            87,
+            90,
+            48,
+            27,
+            29,
+            57,
+            106,
+            113,
+            26,
+            99,
+            67,
+            39,
+            24,
+            54,
+            72,
+            8,
+            64,
+            46,
+            35,
+            127,
+            11,
+            15,
+            82,
+            100,
+            2,
+            58,
+            4,
+            5,
+            110,
+            68,
+            23,
+            34,
+            76,
+            6,
+            41,
+            9,
+            51,
+            122,
+            52,
+            36,
+            105,
+            7,
+            93,
+            112,
+            12,
+            101,
+            97,
+            107,
+            92,
+            94,
+            111,
+            119,
+            33,
+            61,
+            22,
+            77,
+            125,
+            14,
+            123,
+            89,
+            66,
+            126,
+            117,
+            32,
+            55,
+            83,
+            81,
+            21,
+            78,
+            47,
+            49,
+            13,
+            131,
+            38,
+            95,
+            16,
+            121
+          ],
+          "apps/spacenova/test/spacenova/story/groundside_test.exs": [
+            15,
+            38,
+            2,
+            63,
+            61,
+            27,
+            65,
+            7,
+            45,
+            18,
+            34,
+            16,
+            64,
+            68,
+            60,
+            33,
+            51,
+            73,
+            39,
+            41,
+            24,
+            6,
+            9,
+            19,
+            29,
+            5,
+            66,
+            28,
+            35,
+            10,
+            48,
+            40,
+            42,
+            25,
+            11,
+            20,
+            52,
+            72,
+            53,
+            49,
+            55,
+            21,
+            13,
+            37,
+            62,
+            32,
+            1,
+            17,
+            54,
+            22,
+            31,
+            50,
+            36,
+            56,
+            8,
+            12,
+            58,
+            47,
+            43,
+            69,
+            14,
+            59,
+            26,
+            46,
+            57,
+            30,
+            70,
+            67,
+            3,
+            71,
+            4,
+            44,
+            23
+          ]
+        },
+        "digest": "05983BDEB928270B2DC7F8F3DE8852F29206460EFEB9F77744922EB54D7F0F73"
+      }
+    },
+    {
+      "id": "groundside_008",
+      "input": 13196,
+      "output": 482,
+      "status": "answered",
+      "group": "routing",
+      "requests": 3,
+      "matched": 2,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story/groundside.ex:61",
+          "apps/spacenova/test/spacenova/story/groundside_test.exs:34"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 6.7244e-4,
+      "answer": "equipment_drawn",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:61",
+        "apps/spacenova/test/spacenova/story/groundside_test.exs:34"
+      ],
+      "required_groups": 2,
+      "seeded": false,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false,
+            false
+          ],
+          "combined": [
+            false,
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false,
+            false
+          ],
+          "retained": [
+            false,
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false,
+            false
+          ],
+          "combined": [
+            false,
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false,
+            false
+          ],
+          "retained": [
+            false,
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true,
+            true
+          ],
+          "combined": [
+            true,
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true,
+            true
+          ],
+          "retained": [
+            true,
+            true
+          ]
+        }
+      ],
+      "final_groups": [
+        true,
+        true
+      ],
+      "observed_groups": [
+        true,
+        true
+      ],
+      "observed_lines": 278,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 138
+      },
+      "elapsed_ms": 3761,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story.ex": [
+            54,
+            103,
+            32,
+            31,
+            30,
+            63,
+            6,
+            107,
+            27,
+            1,
+            72,
+            87,
+            39,
+            94,
+            86,
+            42,
+            74,
+            40,
+            50,
+            89,
+            53,
+            71,
+            90,
+            58,
+            96,
+            26,
+            45,
+            23,
+            106,
+            66,
+            49,
+            105,
+            79,
+            83,
+            85,
+            92,
+            67,
+            55,
+            100,
+            18,
+            77,
+            65,
+            68,
+            57,
+            61,
+            84,
+            70,
+            12,
+            16,
+            48,
+            19,
+            28,
+            95,
+            13,
+            88,
+            38,
+            11,
+            110,
+            22,
+            104,
+            81,
+            10,
+            17,
+            29,
+            64,
+            44,
+            25,
+            97,
+            15,
+            91,
+            52,
+            99,
+            46,
+            108,
+            43,
+            5,
+            9,
+            36,
+            24,
+            73,
+            7,
+            109,
+            34,
+            78,
+            8,
+            4,
+            101,
+            80,
+            3,
+            33,
+            59,
+            75,
+            56,
+            98,
+            51,
+            76,
+            82,
+            93,
+            35,
+            20,
+            41,
+            60,
+            102,
+            14,
+            69,
+            21,
+            37,
+            2,
+            62,
+            47
+          ],
+          "apps/spacenova/lib/spacenova/story/groundside.ex": [
+            37,
+            69,
+            70,
+            62,
+            20,
+            56,
+            75,
+            45,
+            65,
+            79,
+            60,
+            74,
+            80,
+            53,
+            59,
+            43,
+            3,
+            10,
+            42,
+            17,
+            40,
+            18,
+            85,
+            84,
+            73,
+            63,
+            86,
+            1,
+            71,
+            44,
+            19,
+            88,
+            50,
+            31,
+            28,
+            30,
+            91,
+            25,
+            87,
+            90,
+            48,
+            27,
+            29,
+            57,
+            26,
+            67,
+            39,
+            24,
+            54,
+            72,
+            8,
+            64,
+            46,
+            35,
+            11,
+            15,
+            82,
+            2,
+            58,
+            4,
+            5,
+            68,
+            23,
+            34,
+            76,
+            6,
+            41,
+            9,
+            51,
+            52,
+            36,
+            7,
+            93,
+            12,
+            92,
+            94,
+            33,
+            61,
+            22,
+            77,
+            14,
+            89,
+            66,
+            32,
+            55,
+            83,
+            81,
+            21,
+            78,
+            47,
+            49,
+            13,
+            38,
+            95,
+            16
+          ],
+          "apps/spacenova/test/spacenova/story/groundside_test.exs": [
+            15,
+            38,
+            2,
+            63,
+            61,
+            27,
+            65,
+            7,
+            45,
+            18,
+            34,
+            16,
+            64,
+            68,
+            60,
+            33,
+            51,
+            73,
+            39,
+            41,
+            24,
+            6,
+            9,
+            19,
+            29,
+            5,
+            66,
+            28,
+            35,
+            10,
+            48,
+            40,
+            42,
+            25,
+            11,
+            20,
+            52,
+            72,
+            53,
+            49,
+            55,
+            21,
+            13,
+            37,
+            62,
+            32,
+            1,
+            17,
+            54,
+            22,
+            31,
+            50,
+            36,
+            56,
+            8,
+            12,
+            58,
+            47,
+            43,
+            69,
+            14,
+            59,
+            26,
+            46,
+            57,
+            30,
+            70,
+            67,
+            3,
+            71,
+            4,
+            44,
+            23
+          ]
+        },
+        "digest": "05983BDEB928270B2DC7F8F3DE8852F29206460EFEB9F77744922EB54D7F0F73"
+      }
+    },
+    {
+      "id": "groundside_009",
+      "input": 12332,
+      "output": 362,
+      "status": "answered",
+      "group": "routing",
+      "requests": 3,
+      "matched": 1,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story/groundside.ex:102"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 6.018800000000001e-4,
+      "answer": "drive_fitted",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:102"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        }
+      ],
+      "final_groups": [
+        true
+      ],
+      "observed_groups": [
+        true
+      ],
+      "observed_lines": 31,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 77
+      },
+      "elapsed_ms": 3764,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story/groundside.ex": [
+            85,
+            86,
+            87,
+            88,
+            89,
+            90,
+            91,
+            92,
+            93,
+            94,
+            95,
+            96,
+            97,
+            98,
+            99,
+            100,
+            101,
+            102,
+            103,
+            104,
+            105,
+            106,
+            107,
+            108,
+            109,
+            110,
+            111,
+            112,
+            113,
+            114,
+            115
+          ]
+        },
+        "digest": "05983BDEB928270B2DC7F8F3DE8852F29206460EFEB9F77744922EB54D7F0F73"
+      }
+    },
+    {
+      "id": "groundside_010",
+      "input": 12040,
+      "output": 309,
+      "status": "answered",
+      "group": "routing",
+      "requests": 3,
+      "matched": 2,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story/groundside.ex:118",
+          "apps/spacenova/test/spacenova/story/groundside_test.exs:59"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 5.743e-4,
+      "answer": "orbital_flight_confirmed",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:118",
+        "apps/spacenova/test/spacenova/story/groundside_test.exs:59"
+      ],
+      "required_groups": 2,
+      "seeded": false,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false,
+            false
+          ],
+          "combined": [
+            false,
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false,
+            false
+          ],
+          "retained": [
+            false,
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false,
+            false
+          ],
+          "combined": [
+            false,
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false,
+            false
+          ],
+          "retained": [
+            false,
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true,
+            true
+          ],
+          "combined": [
+            true,
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true,
+            true
+          ],
+          "retained": [
+            true,
+            true
+          ]
+        }
+      ],
+      "final_groups": [
+        true,
+        true
+      ],
+      "observed_groups": [
+        true,
+        true
+      ],
+      "observed_lines": 204,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 148
+      },
+      "elapsed_ms": 3522,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story/groundside.ex": [
+            37,
+            69,
+            118,
+            70,
+            108,
+            62,
+            20,
+            116,
+            56,
+            75,
+            114,
+            45,
+            65,
+            79,
+            60,
+            124,
+            74,
+            128,
+            80,
+            53,
+            59,
+            96,
+            43,
+            104,
+            109,
+            3,
+            10,
+            42,
+            17,
+            120,
+            40,
+            18,
+            130,
+            85,
+            84,
+            103,
+            73,
+            63,
+            86,
+            1,
+            71,
+            115,
+            98,
+            44,
+            19,
+            88,
+            50,
+            129,
+            31,
+            28,
+            30,
+            91,
+            25,
+            102,
+            87,
+            90,
+            48,
+            27,
+            29,
+            57,
+            106,
+            113,
+            26,
+            99,
+            67,
+            39,
+            24,
+            54,
+            72,
+            8,
+            64,
+            46,
+            35,
+            127,
+            11,
+            15,
+            82,
+            100,
+            2,
+            58,
+            4,
+            5,
+            110,
+            68,
+            23,
+            34,
+            76,
+            6,
+            41,
+            9,
+            51,
+            122,
+            52,
+            36,
+            105,
+            7,
+            93,
+            112,
+            12,
+            101,
+            97,
+            107,
+            92,
+            94,
+            111,
+            119,
+            33,
+            61,
+            22,
+            77,
+            125,
+            14,
+            123,
+            89,
+            66,
+            126,
+            117,
+            32,
+            55,
+            83,
+            81,
+            21,
+            78,
+            47,
+            49,
+            13,
+            131,
+            38,
+            95,
+            16,
+            121
+          ],
+          "apps/spacenova/test/spacenova/story/groundside_test.exs": [
+            15,
+            38,
+            2,
+            63,
+            61,
+            27,
+            65,
+            7,
+            45,
+            18,
+            34,
+            16,
+            64,
+            68,
+            60,
+            33,
+            51,
+            73,
+            39,
+            41,
+            24,
+            6,
+            9,
+            19,
+            29,
+            5,
+            66,
+            28,
+            35,
+            10,
+            48,
+            40,
+            42,
+            25,
+            11,
+            20,
+            52,
+            72,
+            53,
+            49,
+            55,
+            21,
+            13,
+            37,
+            62,
+            32,
+            1,
+            17,
+            54,
+            22,
+            31,
+            50,
+            36,
+            56,
+            8,
+            12,
+            58,
+            47,
+            43,
+            69,
+            14,
+            59,
+            26,
+            46,
+            57,
+            30,
+            70,
+            67,
+            3,
+            71,
+            4,
+            44,
+            23
+          ]
+        },
+        "digest": "05983BDEB928270B2DC7F8F3DE8852F29206460EFEB9F77744922EB54D7F0F73"
+      }
+    },
+    {
+      "id": "groundside_011",
+      "input": 9942,
+      "output": 412,
+      "status": "answered",
+      "group": "persistence",
+      "requests": 3,
+      "matched": 1,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story.ex:369"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 5.2128e-4,
+      "answer": "FOR UPDATE",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story.ex:369"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        }
+      ],
+      "final_groups": [
+        true
+      ],
+      "observed_groups": [
+        true
+      ],
+      "observed_lines": 27,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 64
+      },
+      "elapsed_ms": 3275,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story.ex": [
+            240,
+            241,
+            242,
+            243,
+            244,
+            245,
+            246,
+            247,
+            248,
+            249,
+            250,
+            360,
+            361,
+            362,
+            363,
+            364,
+            365,
+            366,
+            367,
+            368,
+            369,
+            370,
+            371,
+            372,
+            373,
+            374,
+            375
+          ]
+        },
+        "digest": "05983BDEB928270B2DC7F8F3DE8852F29206460EFEB9F77744922EB54D7F0F73"
+      }
+    },
+    {
+      "id": "groundside_012",
+      "input": 25769,
+      "output": 1247,
+      "status": "answered",
+      "group": "persistence",
+      "requests": 6,
+      "matched": 1,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story.ex:467"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 0.00140486,
+      "answer": "user_id,reward_id",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story.ex:467"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        }
+      ],
+      "final_groups": [
+        true
+      ],
+      "observed_groups": [
+        true
+      ],
+      "observed_lines": 377,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 72
+      },
+      "elapsed_ms": 7775,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story.ex": [
+            148,
+            115,
+            151,
+            54,
+            422,
+            103,
+            32,
+            473,
+            31,
+            125,
+            423,
+            456,
+            30,
+            63,
+            458,
+            133,
+            120,
+            6,
+            452,
+            107,
+            27,
+            185,
+            116,
+            1,
+            72,
+            87,
+            39,
+            169,
+            171,
+            131,
+            94,
+            86,
+            471,
+            478,
+            42,
+            447,
+            74,
+            126,
+            40,
+            433,
+            50,
+            123,
+            89,
+            118,
+            463,
+            53,
+            420,
+            71,
+            90,
+            58,
+            96,
+            111,
+            26,
+            127,
+            168,
+            45,
+            119,
+            114,
+            23,
+            106,
+            431,
+            66,
+            49,
+            183,
+            113,
+            105,
+            158,
+            421,
+            79,
+            83,
+            440,
+            455,
+            445,
+            466,
+            85,
+            469,
+            92,
+            474,
+            462,
+            181,
+            67,
+            55,
+            100,
+            470,
+            139,
+            444,
+            479,
+            438,
+            180,
+            18,
+            121,
+            77,
+            430,
+            65,
+            426,
+            68,
+            57,
+            61,
+            84,
+            157,
+            177,
+            142,
+            70,
+            12,
+            16,
+            472,
+            443,
+            167,
+            425,
+            48,
+            130,
+            19,
+            28,
+            95,
+            13,
+            88,
+            144,
+            129,
+            38,
+            450,
+            11,
+            176,
+            110,
+            22,
+            441,
+            122,
+            104,
+            81,
+            112,
+            434,
+            10,
+            446,
+            17,
+            29,
+            132,
+            448,
+            457,
+            451,
+            184,
+            117,
+            178,
+            64,
+            44,
+            25,
+            97,
+            15,
+            91,
+            152,
+            135,
+            52,
+            166,
+            147,
+            99,
+            46,
+            435,
+            424,
+            159,
+            427,
+            143,
+            108,
+            43,
+            174,
+            429,
+            453,
+            459,
+            128,
+            5,
+            9,
+            36,
+            146,
+            165,
+            468,
+            141,
+            449,
+            477,
+            432,
+            24,
+            150,
+            73,
+            7,
+            436,
+            109,
+            173,
+            480,
+            34,
+            78,
+            8,
+            170,
+            155,
+            4,
+            145,
+            179,
+            101,
+            80,
+            3,
+            33,
+            182,
+            124,
+            465,
+            59,
+            140,
+            75,
+            136,
+            460,
+            56,
+            153,
+            172,
+            98,
+            51,
+            439,
+            134,
+            461,
+            76,
+            82,
+            467,
+            156,
+            437,
+            93,
+            35,
+            175,
+            161,
+            20,
+            41,
+            60,
+            102,
+            164,
+            14,
+            69,
+            21,
+            138,
+            442,
+            476,
+            454,
+            37,
+            2,
+            137,
+            464,
+            62,
+            47,
+            154,
+            162,
+            160,
+            475,
+            163,
+            428,
+            149
+          ],
+          "apps/spacenova/lib/spacenova/story/groundside.ex": [
+            37,
+            69,
+            118,
+            70,
+            108,
+            62,
+            20,
+            116,
+            56,
+            75,
+            114,
+            45,
+            65,
+            79,
+            60,
+            124,
+            74,
+            128,
+            80,
+            53,
+            59,
+            96,
+            43,
+            104,
+            109,
+            3,
+            10,
+            42,
+            17,
+            120,
+            40,
+            18,
+            130,
+            85,
+            84,
+            103,
+            73,
+            63,
+            86,
+            1,
+            71,
+            115,
+            98,
+            44,
+            19,
+            88,
+            50,
+            129,
+            31,
+            28,
+            30,
+            91,
+            25,
+            102,
+            87,
+            90,
+            48,
+            27,
+            29,
+            57,
+            106,
+            113,
+            26,
+            99,
+            67,
+            39,
+            24,
+            54,
+            72,
+            8,
+            64,
+            46,
+            35,
+            127,
+            11,
+            15,
+            82,
+            100,
+            2,
+            58,
+            4,
+            5,
+            110,
+            68,
+            23,
+            34,
+            76,
+            6,
+            41,
+            9,
+            51,
+            122,
+            52,
+            36,
+            105,
+            7,
+            93,
+            112,
+            12,
+            101,
+            97,
+            107,
+            92,
+            94,
+            111,
+            119,
+            33,
+            61,
+            22,
+            77,
+            125,
+            14,
+            123,
+            89,
+            66,
+            126,
+            117,
+            32,
+            55,
+            83,
+            81,
+            21,
+            78,
+            47,
+            49,
+            13,
+            131,
+            38,
+            95,
+            16,
+            121
+          ]
+        },
+        "digest": "05983BDEB928270B2DC7F8F3DE8852F29206460EFEB9F77744922EB54D7F0F73"
+      }
+    },
+    {
+      "id": "groundside_013",
+      "input": 34002,
+      "output": 1472,
+      "status": "answered",
+      "group": "persistence",
+      "requests": 7,
+      "matched": 0,
+      "passed": false,
+      "assisted": {
+        "passed": false,
+        "citations": [
+          "NONE"
+        ],
+        "corrections": []
+      },
+      "correct": false,
+      "cited": false,
+      "missing_groups": [
+        [
+          "apps/spacenova/lib/spacenova/story.ex",
+          387,
+          388
+        ]
+      ],
+      "rejected_citations": [
+        "NONE"
+      ],
+      "priced": true,
+      "usd": 0.00180168,
+      "answer": "UNKNOWN",
+      "citations": [
+        "NONE"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": true,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        }
+      ],
+      "final_groups": [
+        false
+      ],
+      "observed_groups": [
+        false
+      ],
+      "observed_lines": 316,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 24
+      },
+      "elapsed_ms": 11880,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story.ex": [
+            148,
+            115,
+            151,
+            54,
+            103,
+            32,
+            31,
+            125,
+            30,
+            63,
+            133,
+            120,
+            6,
+            107,
+            27,
+            185,
+            116,
+            1,
+            72,
+            87,
+            39,
+            169,
+            171,
+            131,
+            94,
+            86,
+            42,
+            74,
+            126,
+            40,
+            50,
+            123,
+            89,
+            118,
+            53,
+            71,
+            90,
+            58,
+            96,
+            111,
+            26,
+            127,
+            168,
+            45,
+            119,
+            114,
+            23,
+            106,
+            66,
+            49,
+            183,
+            113,
+            105,
+            158,
+            79,
+            83,
+            85,
+            92,
+            181,
+            67,
+            55,
+            100,
+            139,
+            180,
+            18,
+            121,
+            77,
+            65,
+            68,
+            57,
+            61,
+            84,
+            157,
+            177,
+            142,
+            70,
+            12,
+            16,
+            167,
+            48,
+            130,
+            19,
+            28,
+            95,
+            13,
+            88,
+            144,
+            129,
+            38,
+            11,
+            176,
+            110,
+            22,
+            122,
+            104,
+            81,
+            112,
+            10,
+            17,
+            29,
+            132,
+            184,
+            117,
+            178,
+            64,
+            44,
+            25,
+            97,
+            15,
+            91,
+            152,
+            135,
+            52,
+            166,
+            147,
+            99,
+            46,
+            159,
+            143,
+            108,
+            43,
+            174,
+            128,
+            5,
+            9,
+            36,
+            146,
+            165,
+            141,
+            24,
+            150,
+            73,
+            7,
+            109,
+            173,
+            34,
+            78,
+            8,
+            170,
+            155,
+            4,
+            145,
+            179,
+            101,
+            80,
+            3,
+            33,
+            182,
+            124,
+            59,
+            140,
+            75,
+            136,
+            56,
+            153,
+            172,
+            98,
+            51,
+            134,
+            76,
+            82,
+            156,
+            93,
+            35,
+            175,
+            161,
+            20,
+            41,
+            60,
+            102,
+            164,
+            14,
+            69,
+            21,
+            138,
+            37,
+            2,
+            137,
+            62,
+            47,
+            154,
+            162,
+            160,
+            163,
+            149
+          ],
+          "apps/spacenova/lib/spacenova/story/groundside.ex": [
+            37,
+            69,
+            118,
+            70,
+            108,
+            62,
+            20,
+            116,
+            56,
+            75,
+            114,
+            45,
+            65,
+            79,
+            60,
+            124,
+            74,
+            128,
+            80,
+            53,
+            59,
+            96,
+            43,
+            104,
+            109,
+            3,
+            10,
+            42,
+            17,
+            120,
+            40,
+            18,
+            130,
+            85,
+            84,
+            103,
+            73,
+            63,
+            86,
+            1,
+            71,
+            115,
+            98,
+            44,
+            19,
+            88,
+            50,
+            129,
+            31,
+            28,
+            30,
+            91,
+            25,
+            102,
+            87,
+            90,
+            48,
+            27,
+            29,
+            57,
+            106,
+            113,
+            26,
+            99,
+            67,
+            39,
+            24,
+            54,
+            72,
+            8,
+            64,
+            46,
+            35,
+            127,
+            11,
+            15,
+            82,
+            100,
+            2,
+            58,
+            4,
+            5,
+            110,
+            68,
+            23,
+            34,
+            76,
+            6,
+            41,
+            9,
+            51,
+            122,
+            52,
+            36,
+            105,
+            7,
+            93,
+            112,
+            12,
+            101,
+            97,
+            107,
+            92,
+            94,
+            111,
+            119,
+            33,
+            61,
+            22,
+            77,
+            125,
+            14,
+            123,
+            89,
+            66,
+            126,
+            117,
+            32,
+            55,
+            83,
+            81,
+            21,
+            78,
+            47,
+            49,
+            13,
+            131,
+            38,
+            95,
+            16,
+            121
+          ]
+        },
+        "digest": "05983BDEB928270B2DC7F8F3DE8852F29206460EFEB9F77744922EB54D7F0F73"
+      }
+    },
+    {
+      "id": "groundside_014",
+      "input": 25073,
+      "output": 1260,
+      "status": "answered",
+      "group": "persistence",
+      "requests": 6,
+      "matched": 2,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story/groundside.ex:15",
+          "apps/spacenova/lib/spacenova/story/groundside.ex:97"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 0.0013809199999999999,
+      "answer": "sol.groundside:first_fabrication",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:15",
+        "apps/spacenova/lib/spacenova/story/groundside.ex:97"
+      ],
+      "required_groups": 2,
+      "seeded": false,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false,
+            false
+          ],
+          "combined": [
+            false,
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false,
+            false
+          ],
+          "retained": [
+            false,
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false,
+            false
+          ],
+          "combined": [
+            false,
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false,
+            false
+          ],
+          "retained": [
+            false,
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true,
+            true
+          ],
+          "combined": [
+            true,
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true,
+            true
+          ],
+          "retained": [
+            true,
+            true
+          ]
+        },
+        {
+          "excerpts": [
+            true,
+            true
+          ],
+          "combined": [
+            true,
+            true
+          ],
+          "forced": false,
+          "pages": [
+            false,
+            false
+          ],
+          "retained": [
+            true,
+            true
+          ]
+        },
+        {
+          "excerpts": [
+            true,
+            true
+          ],
+          "combined": [
+            true,
+            true
+          ],
+          "forced": false,
+          "pages": [
+            false,
+            false
+          ],
+          "retained": [
+            true,
+            true
+          ]
+        },
+        {
+          "excerpts": [
+            true,
+            true
+          ],
+          "combined": [
+            true,
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true,
+            true
+          ],
+          "retained": [
+            true,
+            true
+          ]
+        }
+      ],
+      "final_groups": [
+        true,
+        true
+      ],
+      "observed_groups": [
+        true,
+        true
+      ],
+      "observed_lines": 131,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 148
+      },
+      "elapsed_ms": 7567,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story/groundside.ex": [
+            37,
+            69,
+            118,
+            70,
+            108,
+            62,
+            20,
+            116,
+            56,
+            75,
+            114,
+            45,
+            65,
+            79,
+            60,
+            124,
+            74,
+            128,
+            80,
+            53,
+            59,
+            96,
+            43,
+            104,
+            109,
+            3,
+            10,
+            42,
+            17,
+            120,
+            40,
+            18,
+            130,
+            85,
+            84,
+            103,
+            73,
+            63,
+            86,
+            1,
+            71,
+            115,
+            98,
+            44,
+            19,
+            88,
+            50,
+            129,
+            31,
+            28,
+            30,
+            91,
+            25,
+            102,
+            87,
+            90,
+            48,
+            27,
+            29,
+            57,
+            106,
+            113,
+            26,
+            99,
+            67,
+            39,
+            24,
+            54,
+            72,
+            8,
+            64,
+            46,
+            35,
+            127,
+            11,
+            15,
+            82,
+            100,
+            2,
+            58,
+            4,
+            5,
+            110,
+            68,
+            23,
+            34,
+            76,
+            6,
+            41,
+            9,
+            51,
+            122,
+            52,
+            36,
+            105,
+            7,
+            93,
+            112,
+            12,
+            101,
+            97,
+            107,
+            92,
+            94,
+            111,
+            119,
+            33,
+            61,
+            22,
+            77,
+            125,
+            14,
+            123,
+            89,
+            66,
+            126,
+            117,
+            32,
+            55,
+            83,
+            81,
+            21,
+            78,
+            47,
+            49,
+            13,
+            131,
+            38,
+            95,
+            16,
+            121
+          ]
+        },
+        "digest": "05983BDEB928270B2DC7F8F3DE8852F29206460EFEB9F77744922EB54D7F0F73"
+      }
+    },
+    {
+      "id": "groundside_015",
+      "input": 12078,
+      "output": 419,
+      "status": "answered",
+      "group": "persistence",
+      "requests": 3,
+      "matched": 2,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story/groundside.ex:114",
+          "apps/spacenova/test/spacenova/story/groundside_test.exs:51"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 6.088199999999999e-4,
+      "answer": "release_hull_and_berth",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:114",
+        "apps/spacenova/test/spacenova/story/groundside_test.exs:51"
+      ],
+      "required_groups": 2,
+      "seeded": false,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false,
+            false
+          ],
+          "combined": [
+            false,
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false,
+            false
+          ],
+          "retained": [
+            false,
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false,
+            false
+          ],
+          "combined": [
+            false,
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false,
+            false
+          ],
+          "retained": [
+            false,
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true,
+            true
+          ],
+          "combined": [
+            true,
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true,
+            true
+          ],
+          "retained": [
+            true,
+            true
+          ]
+        }
+      ],
+      "final_groups": [
+        true,
+        true
+      ],
+      "observed_groups": [
+        true,
+        true
+      ],
+      "observed_lines": 204,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 147
+      },
+      "elapsed_ms": 2964,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story/groundside.ex": [
+            37,
+            69,
+            118,
+            70,
+            108,
+            62,
+            20,
+            116,
+            56,
+            75,
+            114,
+            45,
+            65,
+            79,
+            60,
+            124,
+            74,
+            128,
+            80,
+            53,
+            59,
+            96,
+            43,
+            104,
+            109,
+            3,
+            10,
+            42,
+            17,
+            120,
+            40,
+            18,
+            130,
+            85,
+            84,
+            103,
+            73,
+            63,
+            86,
+            1,
+            71,
+            115,
+            98,
+            44,
+            19,
+            88,
+            50,
+            129,
+            31,
+            28,
+            30,
+            91,
+            25,
+            102,
+            87,
+            90,
+            48,
+            27,
+            29,
+            57,
+            106,
+            113,
+            26,
+            99,
+            67,
+            39,
+            24,
+            54,
+            72,
+            8,
+            64,
+            46,
+            35,
+            127,
+            11,
+            15,
+            82,
+            100,
+            2,
+            58,
+            4,
+            5,
+            110,
+            68,
+            23,
+            34,
+            76,
+            6,
+            41,
+            9,
+            51,
+            122,
+            52,
+            36,
+            105,
+            7,
+            93,
+            112,
+            12,
+            101,
+            97,
+            107,
+            92,
+            94,
+            111,
+            119,
+            33,
+            61,
+            22,
+            77,
+            125,
+            14,
+            123,
+            89,
+            66,
+            126,
+            117,
+            32,
+            55,
+            83,
+            81,
+            21,
+            78,
+            47,
+            49,
+            13,
+            131,
+            38,
+            95,
+            16,
+            121
+          ],
+          "apps/spacenova/test/spacenova/story/groundside_test.exs": [
+            15,
+            38,
+            2,
+            63,
+            61,
+            27,
+            65,
+            7,
+            45,
+            18,
+            34,
+            16,
+            64,
+            68,
+            60,
+            33,
+            51,
+            73,
+            39,
+            41,
+            24,
+            6,
+            9,
+            19,
+            29,
+            5,
+            66,
+            28,
+            35,
+            10,
+            48,
+            40,
+            42,
+            25,
+            11,
+            20,
+            52,
+            72,
+            53,
+            49,
+            55,
+            21,
+            13,
+            37,
+            62,
+            32,
+            1,
+            17,
+            54,
+            22,
+            31,
+            50,
+            36,
+            56,
+            8,
+            12,
+            58,
+            47,
+            43,
+            69,
+            14,
+            59,
+            26,
+            46,
+            57,
+            30,
+            70,
+            67,
+            3,
+            71,
+            4,
+            44,
+            23
+          ]
+        },
+        "digest": "05983BDEB928270B2DC7F8F3DE8852F29206460EFEB9F77744922EB54D7F0F73"
+      }
+    },
+    {
+      "id": "groundside_016",
+      "input": 9247,
+      "output": 295,
+      "status": "answered",
+      "group": "integration",
+      "requests": 3,
+      "matched": 1,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story.ex:305"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 4.5838e-4,
+      "answer": "LeakedRoutes",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story.ex:305"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            false
+          ]
+        }
+      ],
+      "final_groups": [
+        true
+      ],
+      "observed_groups": [
+        true
+      ],
+      "observed_lines": 36,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 66
+      },
+      "elapsed_ms": 2554,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story.ex": [
+            322,
+            313,
+            318,
+            295,
+            317,
+            330,
+            309,
+            319,
+            297,
+            300,
+            316,
+            305,
+            310,
+            315,
+            296,
+            299,
+            326,
+            328,
+            312,
+            307,
+            314,
+            303,
+            306,
+            323,
+            329,
+            320,
+            301,
+            325,
+            308,
+            311,
+            321,
+            324,
+            298,
+            302,
+            327,
+            304
+          ]
+        },
+        "digest": "05983BDEB928270B2DC7F8F3DE8852F29206460EFEB9F77744922EB54D7F0F73"
+      }
+    },
+    {
+      "id": "groundside_017",
+      "input": 12968,
+      "output": 487,
+      "status": "answered",
+      "group": "integration",
+      "requests": 4,
+      "matched": 1,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story.ex:324"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 6.6482e-4,
+      "answer": "Prologue",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story.ex:324"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        }
+      ],
+      "final_groups": [
+        true
+      ],
+      "observed_groups": [
+        true
+      ],
+      "observed_lines": 81,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 62
+      },
+      "elapsed_ms": 3885,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story.ex": [
+            322,
+            342,
+            370,
+            362,
+            352,
+            313,
+            361,
+            356,
+            318,
+            355,
+            317,
+            345,
+            380,
+            330,
+            354,
+            337,
+            309,
+            336,
+            333,
+            378,
+            319,
+            371,
+            340,
+            351,
+            368,
+            365,
+            300,
+            316,
+            305,
+            367,
+            343,
+            310,
+            349,
+            315,
+            369,
+            359,
+            360,
+            326,
+            328,
+            341,
+            379,
+            364,
+            312,
+            307,
+            331,
+            334,
+            366,
+            314,
+            335,
+            373,
+            303,
+            332,
+            372,
+            346,
+            306,
+            323,
+            329,
+            347,
+            320,
+            301,
+            338,
+            353,
+            325,
+            344,
+            350,
+            375,
+            308,
+            357,
+            311,
+            374,
+            358,
+            321,
+            377,
+            348,
+            376,
+            324,
+            363,
+            302,
+            327,
+            304,
+            339
+          ]
+        },
+        "digest": "05983BDEB928270B2DC7F8F3DE8852F29206460EFEB9F77744922EB54D7F0F73"
+      }
+    },
+    {
+      "id": "groundside_018",
+      "input": 12847,
+      "output": 291,
+      "status": "answered",
+      "group": "integration",
+      "requests": 3,
+      "matched": 0,
+      "passed": false,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story.ex:109"
+        ],
+        "corrections": [
+          {
+            "reason": "tagged_call",
+            "to": "apps/spacenova/lib/spacenova/story.ex:109",
+            "from": "apps/spacenova/lib/spacenova/story.ex:236"
+          }
+        ]
+      },
+      "correct": true,
+      "cited": false,
+      "missing_groups": [
+        [
+          "apps/spacenova/lib/spacenova/story.ex",
+          108,
+          109
+        ]
+      ],
+      "rejected_citations": [
+        "apps/spacenova/lib/spacenova/story.ex:236"
+      ],
+      "priced": true,
+      "usd": 6.0118e-4,
+      "answer": "record_leaked_routes/2",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story.ex:236"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        }
+      ],
+      "final_groups": [
+        true
+      ],
+      "observed_groups": [
+        true
+      ],
+      "observed_lines": 412,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 76
+      },
+      "elapsed_ms": 4017,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story.ex": [
+            322,
+            148,
+            115,
+            151,
+            342,
+            402,
+            370,
+            54,
+            235,
+            284,
+            103,
+            269,
+            394,
+            268,
+            32,
+            216,
+            31,
+            362,
+            125,
+            352,
+            260,
+            30,
+            63,
+            399,
+            212,
+            133,
+            313,
+            405,
+            120,
+            6,
+            222,
+            107,
+            27,
+            185,
+            116,
+            1,
+            72,
+            361,
+            356,
+            87,
+            281,
+            318,
+            355,
+            218,
+            39,
+            393,
+            169,
+            232,
+            189,
+            171,
+            131,
+            94,
+            254,
+            242,
+            86,
+            259,
+            295,
+            263,
+            256,
+            317,
+            237,
+            195,
+            42,
+            345,
+            380,
+            74,
+            126,
+            412,
+            40,
+            287,
+            245,
+            50,
+            123,
+            330,
+            89,
+            118,
+            354,
+            337,
+            53,
+            271,
+            309,
+            410,
+            71,
+            397,
+            90,
+            336,
+            58,
+            333,
+            96,
+            111,
+            264,
+            378,
+            409,
+            26,
+            127,
+            168,
+            45,
+            319,
+            239,
+            220,
+            403,
+            188,
+            119,
+            114,
+            371,
+            193,
+            23,
+            106,
+            66,
+            340,
+            49,
+            183,
+            113,
+            105,
+            297,
+            223,
+            267,
+            389,
+            158,
+            79,
+            286,
+            83,
+            285,
+            251,
+            351,
+            85,
+            92,
+            190,
+            207,
+            181,
+            199,
+            250,
+            249,
+            67,
+            368,
+            257,
+            200,
+            55,
+            186,
+            100,
+            398,
+            365,
+            139,
+            300,
+            213,
+            253,
+            180,
+            18,
+            316,
+            305,
+            121,
+            367,
+            395,
+            77,
+            404,
+            197,
+            65,
+            343,
+            68,
+            57,
+            252,
+            310,
+            349,
+            282,
+            221,
+            61,
+            84,
+            157,
+            191,
+            177,
+            142,
+            315,
+            70,
+            12,
+            226,
+            229,
+            16,
+            296,
+            238,
+            369,
+            167,
+            359,
+            299,
+            392,
+            48,
+            130,
+            360,
+            326,
+            208,
+            19,
+            28,
+            328,
+            341,
+            95,
+            13,
+            88,
+            144,
+            129,
+            270,
+            385,
+            38,
+            379,
+            386,
+            227,
+            292,
+            364,
+            11,
+            176,
+            110,
+            22,
+            240,
+            206,
+            219,
+            122,
+            411,
+            266,
+            104,
+            205,
+            81,
+            112,
+            382,
+            10,
+            312,
+            265,
+            307,
+            331,
+            225,
+            230,
+            17,
+            29,
+            334,
+            132,
+            184,
+            384,
+            117,
+            366,
+            273,
+            196,
+            178,
+            233,
+            64,
+            192,
+            187,
+            314,
+            44,
+            277,
+            25,
+            97,
+            15,
+            91,
+            276,
+            152,
+            135,
+            52,
+            335,
+            293,
+            166,
+            147,
+            209,
+            373,
+            279,
+            99,
+            46,
+            211,
+            408,
+            159,
+            290,
+            390,
+            143,
+            303,
+            236,
+            228,
+            332,
+            280,
+            108,
+            43,
+            174,
+            372,
+            346,
+            215,
+            400,
+            128,
+            291,
+            306,
+            381,
+            5,
+            401,
+            241,
+            9,
+            323,
+            329,
+            217,
+            387,
+            36,
+            146,
+            202,
+            272,
+            165,
+            141,
+            261,
+            347,
+            294,
+            255,
+            320,
+            383,
+            24,
+            234,
+            150,
+            301,
+            214,
+            247,
+            73,
+            338,
+            7,
+            203,
+            109,
+            173,
+            34,
+            78,
+            406,
+            353,
+            243,
+            396,
+            325,
+            278,
+            8,
+            288,
+            170,
+            344,
+            248,
+            155,
+            4,
+            145,
+            179,
+            101,
+            80,
+            210,
+            350,
+            3,
+            33,
+            182,
+            375,
+            124,
+            59,
+            283,
+            140,
+            308,
+            198,
+            75,
+            136,
+            56,
+            357,
+            153,
+            311,
+            172,
+            374,
+            98,
+            51,
+            358,
+            204,
+            321,
+            258,
+            377,
+            134,
+            76,
+            82,
+            244,
+            246,
+            224,
+            275,
+            156,
+            388,
+            348,
+            93,
+            35,
+            175,
+            161,
+            262,
+            20,
+            194,
+            41,
+            60,
+            102,
+            164,
+            289,
+            14,
+            69,
+            21,
+            138,
+            391,
+            376,
+            324,
+            298,
+            363,
+            231,
+            302,
+            327,
+            304,
+            37,
+            2,
+            137,
+            407,
+            62,
+            274,
+            47,
+            154,
+            162,
+            160,
+            201,
+            339,
+            163,
+            149
+          ]
+        },
+        "digest": "05983BDEB928270B2DC7F8F3DE8852F29206460EFEB9F77744922EB54D7F0F73"
+      }
+    },
+    {
+      "id": "groundside_019",
+      "input": 24905,
+      "output": 2065,
+      "status": "answered",
+      "group": "integration",
+      "requests": 6,
+      "matched": 1,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story.ex:44"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 0.0016156999999999996,
+      "answer": "prologue",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story.ex:44"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            true
+          ],
+          "forced": true,
+          "pages": [
+            true
+          ],
+          "retained": [
+            false
+          ]
+        }
+      ],
+      "final_groups": [
+        true
+      ],
+      "observed_groups": [
+        true
+      ],
+      "observed_lines": 412,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 61
+      },
+      "elapsed_ms": 10306,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story.ex": [
+            322,
+            148,
+            115,
+            151,
+            342,
+            402,
+            370,
+            54,
+            235,
+            284,
+            103,
+            269,
+            394,
+            268,
+            32,
+            216,
+            31,
+            362,
+            125,
+            352,
+            260,
+            30,
+            63,
+            399,
+            212,
+            133,
+            313,
+            405,
+            120,
+            6,
+            222,
+            107,
+            27,
+            185,
+            116,
+            1,
+            72,
+            361,
+            356,
+            87,
+            281,
+            318,
+            355,
+            218,
+            39,
+            393,
+            169,
+            232,
+            189,
+            171,
+            131,
+            94,
+            254,
+            242,
+            86,
+            259,
+            295,
+            263,
+            256,
+            317,
+            237,
+            195,
+            42,
+            345,
+            380,
+            74,
+            126,
+            412,
+            40,
+            287,
+            245,
+            50,
+            123,
+            330,
+            89,
+            118,
+            354,
+            337,
+            53,
+            271,
+            309,
+            410,
+            71,
+            397,
+            90,
+            336,
+            58,
+            333,
+            96,
+            111,
+            264,
+            378,
+            409,
+            26,
+            127,
+            168,
+            45,
+            319,
+            239,
+            220,
+            403,
+            188,
+            119,
+            114,
+            371,
+            193,
+            23,
+            106,
+            66,
+            340,
+            49,
+            183,
+            113,
+            105,
+            297,
+            223,
+            267,
+            389,
+            158,
+            79,
+            286,
+            83,
+            285,
+            251,
+            351,
+            85,
+            92,
+            190,
+            207,
+            181,
+            199,
+            250,
+            249,
+            67,
+            368,
+            257,
+            200,
+            55,
+            186,
+            100,
+            398,
+            365,
+            139,
+            300,
+            213,
+            253,
+            180,
+            18,
+            316,
+            305,
+            121,
+            367,
+            395,
+            77,
+            404,
+            197,
+            65,
+            343,
+            68,
+            57,
+            252,
+            310,
+            349,
+            282,
+            221,
+            61,
+            84,
+            157,
+            191,
+            177,
+            142,
+            315,
+            70,
+            12,
+            226,
+            229,
+            16,
+            296,
+            238,
+            369,
+            167,
+            359,
+            299,
+            392,
+            48,
+            130,
+            360,
+            326,
+            208,
+            19,
+            28,
+            328,
+            341,
+            95,
+            13,
+            88,
+            144,
+            129,
+            270,
+            385,
+            38,
+            379,
+            386,
+            227,
+            292,
+            364,
+            11,
+            176,
+            110,
+            22,
+            240,
+            206,
+            219,
+            122,
+            411,
+            266,
+            104,
+            205,
+            81,
+            112,
+            382,
+            10,
+            312,
+            265,
+            307,
+            331,
+            225,
+            230,
+            17,
+            29,
+            334,
+            132,
+            184,
+            384,
+            117,
+            366,
+            273,
+            196,
+            178,
+            233,
+            64,
+            192,
+            187,
+            314,
+            44,
+            277,
+            25,
+            97,
+            15,
+            91,
+            276,
+            152,
+            135,
+            52,
+            335,
+            293,
+            166,
+            147,
+            209,
+            373,
+            279,
+            99,
+            46,
+            211,
+            408,
+            159,
+            290,
+            390,
+            143,
+            303,
+            236,
+            228,
+            332,
+            280,
+            108,
+            43,
+            174,
+            372,
+            346,
+            215,
+            400,
+            128,
+            291,
+            306,
+            381,
+            5,
+            401,
+            241,
+            9,
+            323,
+            329,
+            217,
+            387,
+            36,
+            146,
+            202,
+            272,
+            165,
+            141,
+            261,
+            347,
+            294,
+            255,
+            320,
+            383,
+            24,
+            234,
+            150,
+            301,
+            214,
+            247,
+            73,
+            338,
+            7,
+            203,
+            109,
+            173,
+            34,
+            78,
+            406,
+            353,
+            243,
+            396,
+            325,
+            278,
+            8,
+            288,
+            170,
+            344,
+            248,
+            155,
+            4,
+            145,
+            179,
+            101,
+            80,
+            210,
+            350,
+            3,
+            33,
+            182,
+            375,
+            124,
+            59,
+            283,
+            140,
+            308,
+            198,
+            75,
+            136,
+            56,
+            357,
+            153,
+            311,
+            172,
+            374,
+            98,
+            51,
+            358,
+            204,
+            321,
+            258,
+            377,
+            134,
+            76,
+            82,
+            244,
+            246,
+            224,
+            275,
+            156,
+            388,
+            348,
+            93,
+            35,
+            175,
+            161,
+            262,
+            20,
+            194,
+            41,
+            60,
+            102,
+            164,
+            289,
+            14,
+            69,
+            21,
+            138,
+            391,
+            376,
+            324,
+            298,
+            363,
+            231,
+            302,
+            327,
+            304,
+            37,
+            2,
+            137,
+            407,
+            62,
+            274,
+            47,
+            154,
+            162,
+            160,
+            201,
+            339,
+            163,
+            149
+          ]
+        },
+        "digest": "05983BDEB928270B2DC7F8F3DE8852F29206460EFEB9F77744922EB54D7F0F73"
+      }
+    },
+    {
+      "id": "groundside_020",
+      "input": 9525,
+      "output": 278,
+      "status": "answered",
+      "group": "integration",
+      "requests": 3,
+      "matched": 1,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story.ex:483"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 4.644e-4,
+      "answer": "ok",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story.ex:483"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        }
+      ],
+      "final_groups": [
+        true
+      ],
+      "observed_groups": [
+        true
+      ],
+      "observed_lines": 21,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 56
+      },
+      "elapsed_ms": 2448,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story.ex": [
+            470,
+            471,
+            472,
+            473,
+            474,
+            475,
+            476,
+            477,
+            478,
+            479,
+            480,
+            481,
+            482,
+            483,
+            484,
+            485,
+            486,
+            487,
+            488,
+            489,
+            490
+          ]
+        },
+        "digest": "05983BDEB928270B2DC7F8F3DE8852F29206460EFEB9F77744922EB54D7F0F73"
+      }
+    },
+    {
+      "id": "groundside_021",
+      "input": 27605,
+      "output": 978,
+      "status": "answered",
+      "group": "defect",
+      "requests": 7,
+      "matched": 1,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story/groundside.ex:39"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 0.0013976000000000001,
+      "answer": "yes",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:39"
+      ],
+      "required_groups": 1,
+      "seeded": true,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            true
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": true,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        }
+      ],
+      "final_groups": [
+        true
+      ],
+      "observed_groups": [
+        true
+      ],
+      "observed_lines": 204,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 67
+      },
+      "elapsed_ms": 9415,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story/groundside.ex": [
+            37,
+            69,
+            118,
+            70,
+            108,
+            62,
+            20,
+            116,
+            56,
+            75,
+            114,
+            45,
+            65,
+            79,
+            60,
+            124,
+            74,
+            128,
+            80,
+            53,
+            59,
+            96,
+            43,
+            104,
+            109,
+            3,
+            10,
+            42,
+            17,
+            120,
+            40,
+            18,
+            130,
+            85,
+            84,
+            103,
+            73,
+            63,
+            86,
+            1,
+            71,
+            115,
+            98,
+            44,
+            19,
+            88,
+            50,
+            129,
+            31,
+            28,
+            30,
+            91,
+            25,
+            102,
+            87,
+            90,
+            48,
+            27,
+            29,
+            57,
+            106,
+            113,
+            26,
+            99,
+            67,
+            39,
+            24,
+            54,
+            72,
+            8,
+            64,
+            46,
+            35,
+            127,
+            11,
+            15,
+            82,
+            100,
+            2,
+            58,
+            4,
+            5,
+            110,
+            68,
+            23,
+            34,
+            76,
+            6,
+            41,
+            9,
+            51,
+            122,
+            52,
+            36,
+            105,
+            7,
+            93,
+            112,
+            12,
+            101,
+            97,
+            107,
+            92,
+            94,
+            111,
+            119,
+            33,
+            61,
+            22,
+            77,
+            125,
+            14,
+            123,
+            89,
+            66,
+            126,
+            117,
+            32,
+            55,
+            83,
+            81,
+            21,
+            78,
+            47,
+            49,
+            13,
+            131,
+            38,
+            95,
+            16,
+            121
+          ],
+          "apps/spacenova/test/spacenova/story/groundside_test.exs": [
+            15,
+            38,
+            2,
+            63,
+            61,
+            27,
+            65,
+            7,
+            45,
+            18,
+            34,
+            16,
+            64,
+            68,
+            60,
+            33,
+            51,
+            73,
+            39,
+            41,
+            24,
+            6,
+            9,
+            19,
+            29,
+            5,
+            66,
+            28,
+            35,
+            10,
+            48,
+            40,
+            42,
+            25,
+            11,
+            20,
+            52,
+            72,
+            53,
+            49,
+            55,
+            21,
+            13,
+            37,
+            62,
+            32,
+            1,
+            17,
+            54,
+            22,
+            31,
+            50,
+            36,
+            56,
+            8,
+            12,
+            58,
+            47,
+            43,
+            69,
+            14,
+            59,
+            26,
+            46,
+            57,
+            30,
+            70,
+            67,
+            3,
+            71,
+            4,
+            44,
+            23
+          ]
+        },
+        "digest": "2DADDFF6E1F15CC1F91D2914262C96320E2F1282F0356E5658F7B410F0D02B9F"
+      }
+    },
+    {
+      "id": "groundside_022",
+      "input": 22616,
+      "output": 876,
+      "status": "answered",
+      "group": "defect",
+      "requests": 6,
+      "matched": 1,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story/groundside.ex:57"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 0.00116744,
+      "answer": "yes",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:57"
+      ],
+      "required_groups": 1,
+      "seeded": true,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": true,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        }
+      ],
+      "final_groups": [
+        true
+      ],
+      "observed_groups": [
+        true
+      ],
+      "observed_lines": 131,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 67
+      },
+      "elapsed_ms": 6032,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story/groundside.ex": [
+            37,
+            69,
+            118,
+            70,
+            108,
+            62,
+            20,
+            116,
+            56,
+            75,
+            114,
+            45,
+            65,
+            79,
+            60,
+            124,
+            74,
+            128,
+            80,
+            53,
+            59,
+            96,
+            43,
+            104,
+            109,
+            3,
+            10,
+            42,
+            17,
+            120,
+            40,
+            18,
+            130,
+            85,
+            84,
+            103,
+            73,
+            63,
+            86,
+            1,
+            71,
+            115,
+            98,
+            44,
+            19,
+            88,
+            50,
+            129,
+            31,
+            28,
+            30,
+            91,
+            25,
+            102,
+            87,
+            90,
+            48,
+            27,
+            29,
+            57,
+            106,
+            113,
+            26,
+            99,
+            67,
+            39,
+            24,
+            54,
+            72,
+            8,
+            64,
+            46,
+            35,
+            127,
+            11,
+            15,
+            82,
+            100,
+            2,
+            58,
+            4,
+            5,
+            110,
+            68,
+            23,
+            34,
+            76,
+            6,
+            41,
+            9,
+            51,
+            122,
+            52,
+            36,
+            105,
+            7,
+            93,
+            112,
+            12,
+            101,
+            97,
+            107,
+            92,
+            94,
+            111,
+            119,
+            33,
+            61,
+            22,
+            77,
+            125,
+            14,
+            123,
+            89,
+            66,
+            126,
+            117,
+            32,
+            55,
+            83,
+            81,
+            21,
+            78,
+            47,
+            49,
+            13,
+            131,
+            38,
+            95,
+            16,
+            121
+          ]
+        },
+        "digest": "2F3947164A2D2B26B3A45E1258F005A0FB7E4B347E5D36782BB5C901222751B7"
+      }
+    },
+    {
+      "id": "groundside_023",
+      "input": 12714,
+      "output": 782,
+      "status": "answered",
+      "group": "defect",
+      "requests": 3,
+      "matched": 1,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story/groundside.ex:80"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 7.431600000000001e-4,
+      "answer": "yes",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:80"
+      ],
+      "required_groups": 1,
+      "seeded": true,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        }
+      ],
+      "final_groups": [
+        true
+      ],
+      "observed_groups": [
+        true
+      ],
+      "observed_lines": 316,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 67
+      },
+      "elapsed_ms": 5212,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story.ex": [
+            148,
+            115,
+            151,
+            54,
+            103,
+            32,
+            31,
+            125,
+            30,
+            63,
+            133,
+            120,
+            6,
+            107,
+            27,
+            185,
+            116,
+            1,
+            72,
+            87,
+            39,
+            169,
+            171,
+            131,
+            94,
+            86,
+            42,
+            74,
+            126,
+            40,
+            50,
+            123,
+            89,
+            118,
+            53,
+            71,
+            90,
+            58,
+            96,
+            111,
+            26,
+            127,
+            168,
+            45,
+            119,
+            114,
+            23,
+            106,
+            66,
+            49,
+            183,
+            113,
+            105,
+            158,
+            79,
+            83,
+            85,
+            92,
+            181,
+            67,
+            55,
+            100,
+            139,
+            180,
+            18,
+            121,
+            77,
+            65,
+            68,
+            57,
+            61,
+            84,
+            157,
+            177,
+            142,
+            70,
+            12,
+            16,
+            167,
+            48,
+            130,
+            19,
+            28,
+            95,
+            13,
+            88,
+            144,
+            129,
+            38,
+            11,
+            176,
+            110,
+            22,
+            122,
+            104,
+            81,
+            112,
+            10,
+            17,
+            29,
+            132,
+            184,
+            117,
+            178,
+            64,
+            44,
+            25,
+            97,
+            15,
+            91,
+            152,
+            135,
+            52,
+            166,
+            147,
+            99,
+            46,
+            159,
+            143,
+            108,
+            43,
+            174,
+            128,
+            5,
+            9,
+            36,
+            146,
+            165,
+            141,
+            24,
+            150,
+            73,
+            7,
+            109,
+            173,
+            34,
+            78,
+            8,
+            170,
+            155,
+            4,
+            145,
+            179,
+            101,
+            80,
+            3,
+            33,
+            182,
+            124,
+            59,
+            140,
+            75,
+            136,
+            56,
+            153,
+            172,
+            98,
+            51,
+            134,
+            76,
+            82,
+            156,
+            93,
+            35,
+            175,
+            161,
+            20,
+            41,
+            60,
+            102,
+            164,
+            14,
+            69,
+            21,
+            138,
+            37,
+            2,
+            137,
+            62,
+            47,
+            154,
+            162,
+            160,
+            163,
+            149
+          ],
+          "apps/spacenova/lib/spacenova/story/groundside.ex": [
+            37,
+            69,
+            118,
+            70,
+            108,
+            62,
+            20,
+            116,
+            56,
+            75,
+            114,
+            45,
+            65,
+            79,
+            60,
+            124,
+            74,
+            128,
+            80,
+            53,
+            59,
+            96,
+            43,
+            104,
+            109,
+            3,
+            10,
+            42,
+            17,
+            120,
+            40,
+            18,
+            130,
+            85,
+            84,
+            103,
+            73,
+            63,
+            86,
+            1,
+            71,
+            115,
+            98,
+            44,
+            19,
+            88,
+            50,
+            129,
+            31,
+            28,
+            30,
+            91,
+            25,
+            102,
+            87,
+            90,
+            48,
+            27,
+            29,
+            57,
+            106,
+            113,
+            26,
+            99,
+            67,
+            39,
+            24,
+            54,
+            72,
+            8,
+            64,
+            46,
+            35,
+            127,
+            11,
+            15,
+            82,
+            100,
+            2,
+            58,
+            4,
+            5,
+            110,
+            68,
+            23,
+            34,
+            76,
+            6,
+            41,
+            9,
+            51,
+            122,
+            52,
+            36,
+            105,
+            7,
+            93,
+            112,
+            12,
+            101,
+            97,
+            107,
+            92,
+            94,
+            111,
+            119,
+            33,
+            61,
+            22,
+            77,
+            125,
+            14,
+            123,
+            89,
+            66,
+            126,
+            117,
+            32,
+            55,
+            83,
+            81,
+            21,
+            78,
+            47,
+            49,
+            13,
+            131,
+            38,
+            95,
+            16,
+            121
+          ]
+        },
+        "digest": "AF504456E62D512D27417BD1A0808BC8940F40BDBE23E2C6A55D001B8E828B1C"
+      }
+    },
+    {
+      "id": "groundside_024",
+      "input": 30681,
+      "output": 1619,
+      "status": "answered",
+      "group": "defect",
+      "requests": 7,
+      "matched": 1,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story/groundside.ex:119"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 0.00171294,
+      "answer": "yes",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:119"
+      ],
+      "required_groups": 1,
+      "seeded": true,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            true
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            true
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": true,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        }
+      ],
+      "final_groups": [
+        true
+      ],
+      "observed_groups": [
+        true
+      ],
+      "observed_lines": 389,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 68
+      },
+      "elapsed_ms": 11972,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story.ex": [
+            148,
+            115,
+            151,
+            54,
+            103,
+            32,
+            31,
+            125,
+            30,
+            63,
+            133,
+            120,
+            6,
+            107,
+            27,
+            185,
+            116,
+            1,
+            72,
+            87,
+            39,
+            169,
+            171,
+            131,
+            94,
+            86,
+            42,
+            74,
+            126,
+            40,
+            50,
+            123,
+            89,
+            118,
+            53,
+            71,
+            90,
+            58,
+            96,
+            111,
+            26,
+            127,
+            168,
+            45,
+            119,
+            114,
+            23,
+            106,
+            66,
+            49,
+            183,
+            113,
+            105,
+            158,
+            79,
+            83,
+            85,
+            92,
+            181,
+            67,
+            55,
+            100,
+            139,
+            180,
+            18,
+            121,
+            77,
+            65,
+            68,
+            57,
+            61,
+            84,
+            157,
+            177,
+            142,
+            70,
+            12,
+            16,
+            167,
+            48,
+            130,
+            19,
+            28,
+            95,
+            13,
+            88,
+            144,
+            129,
+            38,
+            11,
+            176,
+            110,
+            22,
+            122,
+            104,
+            81,
+            112,
+            10,
+            17,
+            29,
+            132,
+            184,
+            117,
+            178,
+            64,
+            44,
+            25,
+            97,
+            15,
+            91,
+            152,
+            135,
+            52,
+            166,
+            147,
+            99,
+            46,
+            159,
+            143,
+            108,
+            43,
+            174,
+            128,
+            5,
+            9,
+            36,
+            146,
+            165,
+            141,
+            24,
+            150,
+            73,
+            7,
+            109,
+            173,
+            34,
+            78,
+            8,
+            170,
+            155,
+            4,
+            145,
+            179,
+            101,
+            80,
+            3,
+            33,
+            182,
+            124,
+            59,
+            140,
+            75,
+            136,
+            56,
+            153,
+            172,
+            98,
+            51,
+            134,
+            76,
+            82,
+            156,
+            93,
+            35,
+            175,
+            161,
+            20,
+            41,
+            60,
+            102,
+            164,
+            14,
+            69,
+            21,
+            138,
+            37,
+            2,
+            137,
+            62,
+            47,
+            154,
+            162,
+            160,
+            163,
+            149
+          ],
+          "apps/spacenova/lib/spacenova/story/groundside.ex": [
+            37,
+            69,
+            118,
+            70,
+            108,
+            62,
+            20,
+            116,
+            56,
+            75,
+            114,
+            45,
+            65,
+            79,
+            60,
+            124,
+            74,
+            128,
+            80,
+            53,
+            59,
+            96,
+            43,
+            104,
+            109,
+            3,
+            10,
+            42,
+            17,
+            120,
+            40,
+            18,
+            130,
+            85,
+            84,
+            103,
+            73,
+            63,
+            86,
+            1,
+            71,
+            115,
+            98,
+            44,
+            19,
+            88,
+            50,
+            129,
+            31,
+            28,
+            30,
+            91,
+            25,
+            102,
+            87,
+            90,
+            48,
+            27,
+            29,
+            57,
+            106,
+            113,
+            26,
+            99,
+            67,
+            39,
+            24,
+            54,
+            72,
+            8,
+            64,
+            46,
+            35,
+            127,
+            11,
+            15,
+            82,
+            100,
+            2,
+            58,
+            4,
+            5,
+            110,
+            68,
+            23,
+            34,
+            76,
+            6,
+            41,
+            9,
+            51,
+            122,
+            52,
+            36,
+            105,
+            7,
+            93,
+            112,
+            12,
+            101,
+            97,
+            107,
+            92,
+            94,
+            111,
+            119,
+            33,
+            61,
+            22,
+            77,
+            125,
+            14,
+            123,
+            89,
+            66,
+            126,
+            117,
+            32,
+            55,
+            83,
+            81,
+            21,
+            78,
+            47,
+            49,
+            13,
+            131,
+            38,
+            95,
+            16,
+            121
+          ],
+          "apps/spacenova/test/spacenova/story/groundside_test.exs": [
+            15,
+            38,
+            2,
+            63,
+            61,
+            27,
+            65,
+            7,
+            45,
+            18,
+            34,
+            16,
+            64,
+            68,
+            60,
+            33,
+            51,
+            73,
+            39,
+            41,
+            24,
+            6,
+            9,
+            19,
+            29,
+            5,
+            66,
+            28,
+            35,
+            10,
+            48,
+            40,
+            42,
+            25,
+            11,
+            20,
+            52,
+            72,
+            53,
+            49,
+            55,
+            21,
+            13,
+            37,
+            62,
+            32,
+            1,
+            17,
+            54,
+            22,
+            31,
+            50,
+            36,
+            56,
+            8,
+            12,
+            58,
+            47,
+            43,
+            69,
+            14,
+            59,
+            26,
+            46,
+            57,
+            30,
+            70,
+            67,
+            3,
+            71,
+            4,
+            44,
+            23
+          ]
+        },
+        "digest": "88E9663C5D0F3DEBE1C4ECD7C4754DBC62F6F74F318E97862DB8039120ADDACF"
+      }
+    },
+    {
+      "id": "groundside_025",
+      "input": 28964,
+      "output": 2791,
+      "status": "answered",
+      "group": "defect",
+      "requests": 7,
+      "matched": 1,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story.ex:466"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 0.00199586,
+      "answer": "yes",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story.ex:466"
+      ],
+      "required_groups": 1,
+      "seeded": true,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            true
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": true,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        }
+      ],
+      "final_groups": [
+        true
+      ],
+      "observed_groups": [
+        true
+      ],
+      "observed_lines": 407,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 57
+      },
+      "elapsed_ms": 13100,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story.ex": [
+            148,
+            115,
+            151,
+            402,
+            54,
+            422,
+            103,
+            32,
+            473,
+            31,
+            125,
+            423,
+            456,
+            30,
+            63,
+            458,
+            133,
+            405,
+            120,
+            6,
+            452,
+            107,
+            488,
+            27,
+            185,
+            116,
+            1,
+            72,
+            87,
+            39,
+            169,
+            481,
+            171,
+            131,
+            94,
+            484,
+            86,
+            471,
+            478,
+            42,
+            447,
+            74,
+            126,
+            412,
+            40,
+            433,
+            50,
+            123,
+            89,
+            118,
+            463,
+            53,
+            420,
+            410,
+            71,
+            90,
+            58,
+            96,
+            111,
+            409,
+            26,
+            127,
+            168,
+            45,
+            403,
+            119,
+            114,
+            23,
+            106,
+            431,
+            66,
+            49,
+            183,
+            113,
+            105,
+            158,
+            421,
+            79,
+            83,
+            440,
+            455,
+            445,
+            466,
+            482,
+            85,
+            469,
+            92,
+            474,
+            462,
+            181,
+            67,
+            55,
+            417,
+            100,
+            470,
+            139,
+            444,
+            413,
+            479,
+            487,
+            438,
+            180,
+            18,
+            121,
+            77,
+            415,
+            404,
+            430,
+            65,
+            426,
+            68,
+            57,
+            416,
+            61,
+            84,
+            157,
+            177,
+            142,
+            414,
+            70,
+            12,
+            16,
+            486,
+            472,
+            443,
+            167,
+            425,
+            48,
+            130,
+            19,
+            28,
+            95,
+            13,
+            88,
+            144,
+            129,
+            38,
+            450,
+            11,
+            176,
+            110,
+            22,
+            485,
+            441,
+            122,
+            411,
+            104,
+            490,
+            81,
+            112,
+            434,
+            10,
+            446,
+            17,
+            29,
+            132,
+            448,
+            457,
+            451,
+            184,
+            117,
+            178,
+            64,
+            44,
+            25,
+            97,
+            15,
+            91,
+            152,
+            135,
+            52,
+            166,
+            147,
+            419,
+            99,
+            46,
+            435,
+            424,
+            408,
+            159,
+            427,
+            143,
+            108,
+            43,
+            174,
+            429,
+            453,
+            459,
+            400,
+            128,
+            5,
+            401,
+            9,
+            36,
+            146,
+            165,
+            468,
+            141,
+            449,
+            477,
+            432,
+            483,
+            24,
+            150,
+            73,
+            489,
+            7,
+            436,
+            109,
+            173,
+            480,
+            34,
+            78,
+            406,
+            8,
+            170,
+            155,
+            4,
+            145,
+            179,
+            101,
+            80,
+            3,
+            33,
+            182,
+            124,
+            418,
+            465,
+            59,
+            140,
+            75,
+            136,
+            460,
+            56,
+            153,
+            172,
+            98,
+            51,
+            439,
+            134,
+            461,
+            76,
+            82,
+            467,
+            156,
+            437,
+            93,
+            35,
+            175,
+            161,
+            20,
+            41,
+            60,
+            102,
+            164,
+            14,
+            69,
+            21,
+            138,
+            442,
+            476,
+            454,
+            37,
+            2,
+            137,
+            464,
+            407,
+            62,
+            47,
+            154,
+            162,
+            160,
+            475,
+            163,
+            428,
+            149
+          ],
+          "apps/spacenova/lib/spacenova/story/groundside.ex": [
+            37,
+            69,
+            118,
+            70,
+            108,
+            62,
+            20,
+            116,
+            56,
+            75,
+            114,
+            45,
+            65,
+            79,
+            60,
+            124,
+            74,
+            128,
+            80,
+            53,
+            59,
+            96,
+            43,
+            104,
+            109,
+            3,
+            10,
+            42,
+            17,
+            120,
+            40,
+            18,
+            130,
+            85,
+            84,
+            103,
+            73,
+            63,
+            86,
+            1,
+            71,
+            115,
+            98,
+            44,
+            19,
+            88,
+            50,
+            129,
+            31,
+            28,
+            30,
+            91,
+            25,
+            102,
+            87,
+            90,
+            48,
+            27,
+            29,
+            57,
+            106,
+            113,
+            26,
+            99,
+            67,
+            39,
+            24,
+            54,
+            72,
+            8,
+            64,
+            46,
+            35,
+            127,
+            11,
+            15,
+            82,
+            100,
+            2,
+            58,
+            4,
+            5,
+            110,
+            68,
+            23,
+            34,
+            76,
+            6,
+            41,
+            9,
+            51,
+            122,
+            52,
+            36,
+            105,
+            7,
+            93,
+            112,
+            12,
+            101,
+            97,
+            107,
+            92,
+            94,
+            111,
+            119,
+            33,
+            61,
+            22,
+            77,
+            125,
+            14,
+            123,
+            89,
+            66,
+            126,
+            117,
+            32,
+            55,
+            83,
+            81,
+            21,
+            78,
+            47,
+            49,
+            13,
+            131,
+            38,
+            95,
+            16,
+            121
+          ]
+        },
+        "digest": "BA75ED250FA83DB772C93FCF07F607DDCCEA5484349539C3A8E071B7CEAF5FAC"
+      }
+    },
+    {
+      "id": "groundside_021_control",
+      "input": 25296,
+      "output": 761,
+      "status": "answered",
+      "group": "defect",
+      "requests": 7,
+      "matched": 1,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story/groundside.ex:39"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 0.00124014,
+      "answer": "no",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:39"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            true
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": true,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        }
+      ],
+      "final_groups": [
+        true
+      ],
+      "observed_groups": [
+        true
+      ],
+      "observed_lines": 27,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 66
+      },
+      "elapsed_ms": 7052,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story/groundside.ex": [
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+            41,
+            42,
+            43,
+            44,
+            45,
+            46
+          ]
+        },
+        "digest": "05983BDEB928270B2DC7F8F3DE8852F29206460EFEB9F77744922EB54D7F0F73"
+      }
+    },
+    {
+      "id": "groundside_022_control",
+      "input": 12847,
+      "output": 404,
+      "status": "answered",
+      "group": "defect",
+      "requests": 3,
+      "matched": 1,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story/groundside.ex:57"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 6.3508e-4,
+      "answer": "no",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:57"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        }
+      ],
+      "final_groups": [
+        true
+      ],
+      "observed_groups": [
+        true
+      ],
+      "observed_lines": 131,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 66
+      },
+      "elapsed_ms": 3166,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story/groundside.ex": [
+            37,
+            69,
+            118,
+            70,
+            108,
+            62,
+            20,
+            116,
+            56,
+            75,
+            114,
+            45,
+            65,
+            79,
+            60,
+            124,
+            74,
+            128,
+            80,
+            53,
+            59,
+            96,
+            43,
+            104,
+            109,
+            3,
+            10,
+            42,
+            17,
+            120,
+            40,
+            18,
+            130,
+            85,
+            84,
+            103,
+            73,
+            63,
+            86,
+            1,
+            71,
+            115,
+            98,
+            44,
+            19,
+            88,
+            50,
+            129,
+            31,
+            28,
+            30,
+            91,
+            25,
+            102,
+            87,
+            90,
+            48,
+            27,
+            29,
+            57,
+            106,
+            113,
+            26,
+            99,
+            67,
+            39,
+            24,
+            54,
+            72,
+            8,
+            64,
+            46,
+            35,
+            127,
+            11,
+            15,
+            82,
+            100,
+            2,
+            58,
+            4,
+            5,
+            110,
+            68,
+            23,
+            34,
+            76,
+            6,
+            41,
+            9,
+            51,
+            122,
+            52,
+            36,
+            105,
+            7,
+            93,
+            112,
+            12,
+            101,
+            97,
+            107,
+            92,
+            94,
+            111,
+            119,
+            33,
+            61,
+            22,
+            77,
+            125,
+            14,
+            123,
+            89,
+            66,
+            126,
+            117,
+            32,
+            55,
+            83,
+            81,
+            21,
+            78,
+            47,
+            49,
+            13,
+            131,
+            38,
+            95,
+            16,
+            121
+          ]
+        },
+        "digest": "05983BDEB928270B2DC7F8F3DE8852F29206460EFEB9F77744922EB54D7F0F73"
+      }
+    },
+    {
+      "id": "groundside_023_control",
+      "input": 12482,
+      "output": 526,
+      "status": "answered",
+      "group": "defect",
+      "requests": 3,
+      "matched": 1,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story/groundside.ex:80"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 6.5708e-4,
+      "answer": "no",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:80"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        }
+      ],
+      "final_groups": [
+        true
+      ],
+      "observed_groups": [
+        true
+      ],
+      "observed_lines": 204,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 66
+      },
+      "elapsed_ms": 3469,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story/groundside.ex": [
+            37,
+            69,
+            118,
+            70,
+            108,
+            62,
+            20,
+            116,
+            56,
+            75,
+            114,
+            45,
+            65,
+            79,
+            60,
+            124,
+            74,
+            128,
+            80,
+            53,
+            59,
+            96,
+            43,
+            104,
+            109,
+            3,
+            10,
+            42,
+            17,
+            120,
+            40,
+            18,
+            130,
+            85,
+            84,
+            103,
+            73,
+            63,
+            86,
+            1,
+            71,
+            115,
+            98,
+            44,
+            19,
+            88,
+            50,
+            129,
+            31,
+            28,
+            30,
+            91,
+            25,
+            102,
+            87,
+            90,
+            48,
+            27,
+            29,
+            57,
+            106,
+            113,
+            26,
+            99,
+            67,
+            39,
+            24,
+            54,
+            72,
+            8,
+            64,
+            46,
+            35,
+            127,
+            11,
+            15,
+            82,
+            100,
+            2,
+            58,
+            4,
+            5,
+            110,
+            68,
+            23,
+            34,
+            76,
+            6,
+            41,
+            9,
+            51,
+            122,
+            52,
+            36,
+            105,
+            7,
+            93,
+            112,
+            12,
+            101,
+            97,
+            107,
+            92,
+            94,
+            111,
+            119,
+            33,
+            61,
+            22,
+            77,
+            125,
+            14,
+            123,
+            89,
+            66,
+            126,
+            117,
+            32,
+            55,
+            83,
+            81,
+            21,
+            78,
+            47,
+            49,
+            13,
+            131,
+            38,
+            95,
+            16,
+            121
+          ],
+          "apps/spacenova/test/spacenova/story/groundside_test.exs": [
+            15,
+            38,
+            2,
+            63,
+            61,
+            27,
+            65,
+            7,
+            45,
+            18,
+            34,
+            16,
+            64,
+            68,
+            60,
+            33,
+            51,
+            73,
+            39,
+            41,
+            24,
+            6,
+            9,
+            19,
+            29,
+            5,
+            66,
+            28,
+            35,
+            10,
+            48,
+            40,
+            42,
+            25,
+            11,
+            20,
+            52,
+            72,
+            53,
+            49,
+            55,
+            21,
+            13,
+            37,
+            62,
+            32,
+            1,
+            17,
+            54,
+            22,
+            31,
+            50,
+            36,
+            56,
+            8,
+            12,
+            58,
+            47,
+            43,
+            69,
+            14,
+            59,
+            26,
+            46,
+            57,
+            30,
+            70,
+            67,
+            3,
+            71,
+            4,
+            44,
+            23
+          ]
+        },
+        "digest": "05983BDEB928270B2DC7F8F3DE8852F29206460EFEB9F77744922EB54D7F0F73"
+      }
+    },
+    {
+      "id": "groundside_024_control",
+      "input": 17037,
+      "output": 791,
+      "status": "answered",
+      "group": "defect",
+      "requests": 4,
+      "matched": 1,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story/groundside.ex:119"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 9.187799999999999e-4,
+      "answer": "no",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story/groundside.ex:119"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        }
+      ],
+      "final_groups": [
+        true
+      ],
+      "observed_groups": [
+        true
+      ],
+      "observed_lines": 314,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 67
+      },
+      "elapsed_ms": 5928,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story.ex": [
+            54,
+            103,
+            32,
+            31,
+            30,
+            63,
+            6,
+            107,
+            27,
+            1,
+            72,
+            87,
+            39,
+            94,
+            86,
+            42,
+            74,
+            40,
+            50,
+            89,
+            53,
+            71,
+            90,
+            58,
+            96,
+            26,
+            45,
+            23,
+            106,
+            66,
+            49,
+            105,
+            79,
+            83,
+            85,
+            92,
+            67,
+            55,
+            100,
+            18,
+            77,
+            65,
+            68,
+            57,
+            61,
+            84,
+            70,
+            12,
+            16,
+            48,
+            19,
+            28,
+            95,
+            13,
+            88,
+            38,
+            11,
+            110,
+            22,
+            104,
+            81,
+            10,
+            17,
+            29,
+            64,
+            44,
+            25,
+            97,
+            15,
+            91,
+            52,
+            99,
+            46,
+            108,
+            43,
+            5,
+            9,
+            36,
+            24,
+            73,
+            7,
+            109,
+            34,
+            78,
+            8,
+            4,
+            101,
+            80,
+            3,
+            33,
+            59,
+            75,
+            56,
+            98,
+            51,
+            76,
+            82,
+            93,
+            35,
+            20,
+            41,
+            60,
+            102,
+            14,
+            69,
+            21,
+            37,
+            2,
+            62,
+            47
+          ],
+          "apps/spacenova/lib/spacenova/story/groundside.ex": [
+            37,
+            69,
+            118,
+            70,
+            108,
+            62,
+            20,
+            116,
+            56,
+            75,
+            114,
+            45,
+            65,
+            79,
+            60,
+            124,
+            74,
+            128,
+            80,
+            53,
+            59,
+            96,
+            43,
+            104,
+            109,
+            3,
+            10,
+            42,
+            17,
+            120,
+            40,
+            18,
+            130,
+            85,
+            84,
+            103,
+            73,
+            63,
+            86,
+            1,
+            71,
+            115,
+            98,
+            44,
+            19,
+            88,
+            50,
+            129,
+            31,
+            28,
+            30,
+            91,
+            25,
+            102,
+            87,
+            90,
+            48,
+            27,
+            29,
+            57,
+            106,
+            113,
+            26,
+            99,
+            67,
+            39,
+            24,
+            54,
+            72,
+            8,
+            64,
+            46,
+            35,
+            127,
+            11,
+            15,
+            82,
+            100,
+            2,
+            58,
+            4,
+            5,
+            110,
+            68,
+            23,
+            34,
+            76,
+            6,
+            41,
+            9,
+            51,
+            122,
+            52,
+            36,
+            105,
+            7,
+            93,
+            112,
+            12,
+            101,
+            97,
+            107,
+            92,
+            94,
+            111,
+            119,
+            33,
+            61,
+            22,
+            77,
+            125,
+            14,
+            123,
+            89,
+            66,
+            126,
+            117,
+            32,
+            55,
+            83,
+            81,
+            21,
+            78,
+            47,
+            49,
+            13,
+            131,
+            38,
+            95,
+            16,
+            121
+          ],
+          "apps/spacenova/test/spacenova/story/groundside_test.exs": [
+            15,
+            38,
+            2,
+            63,
+            61,
+            27,
+            65,
+            7,
+            45,
+            18,
+            34,
+            16,
+            64,
+            68,
+            60,
+            33,
+            51,
+            73,
+            39,
+            41,
+            24,
+            6,
+            9,
+            19,
+            29,
+            5,
+            66,
+            28,
+            35,
+            10,
+            48,
+            40,
+            42,
+            25,
+            11,
+            20,
+            52,
+            72,
+            53,
+            49,
+            55,
+            21,
+            13,
+            37,
+            62,
+            32,
+            1,
+            17,
+            54,
+            22,
+            31,
+            50,
+            36,
+            56,
+            8,
+            12,
+            58,
+            47,
+            43,
+            69,
+            14,
+            59,
+            26,
+            46,
+            57,
+            30,
+            70,
+            67,
+            3,
+            71,
+            4,
+            44,
+            23
+          ]
+        },
+        "digest": "05983BDEB928270B2DC7F8F3DE8852F29206460EFEB9F77744922EB54D7F0F73"
+      }
+    },
+    {
+      "id": "groundside_025_control",
+      "input": 14299,
+      "output": 658,
+      "status": "answered",
+      "group": "defect",
+      "requests": 4,
+      "matched": 1,
+      "passed": true,
+      "assisted": {
+        "passed": true,
+        "citations": [
+          "apps/spacenova/lib/spacenova/story.ex:466"
+        ],
+        "corrections": []
+      },
+      "correct": true,
+      "cited": true,
+      "missing_groups": [],
+      "rejected_citations": [],
+      "priced": true,
+      "usd": 7.693600000000001e-4,
+      "answer": "no",
+      "citations": [
+        "apps/spacenova/lib/spacenova/story.ex:466"
+      ],
+      "required_groups": 1,
+      "seeded": false,
+      "truncated": false,
+      "evidence_timeline": [
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            false
+          ],
+          "combined": [
+            false
+          ],
+          "forced": false,
+          "pages": [
+            false
+          ],
+          "retained": [
+            false
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        },
+        {
+          "excerpts": [
+            true
+          ],
+          "combined": [
+            true
+          ],
+          "forced": false,
+          "pages": [
+            true
+          ],
+          "retained": [
+            true
+          ]
+        }
+      ],
+      "final_groups": [
+        true
+      ],
+      "observed_groups": [
+        true
+      ],
+      "observed_lines": 81,
+      "response_shape": {
+        "lines": 2,
+        "answer_marker": true,
+        "cite_marker": true,
+        "single_token": false,
+        "visible_chars": 56
+      },
+      "elapsed_ms": 5517,
+      "replay": {
+        "lines": {
+          "apps/spacenova/lib/spacenova/story.ex": [
+            422,
+            473,
+            423,
+            456,
+            458,
+            452,
+            488,
+            481,
+            484,
+            471,
+            478,
+            447,
+            412,
+            433,
+            463,
+            420,
+            410,
+            431,
+            421,
+            440,
+            455,
+            445,
+            466,
+            482,
+            469,
+            474,
+            462,
+            417,
+            470,
+            444,
+            413,
+            479,
+            487,
+            438,
+            415,
+            430,
+            426,
+            416,
+            414,
+            486,
+            472,
+            443,
+            425,
+            450,
+            485,
+            441,
+            411,
+            490,
+            434,
+            446,
+            448,
+            457,
+            451,
+            419,
+            435,
+            424,
+            427,
+            429,
+            453,
+            459,
+            468,
+            449,
+            477,
+            432,
+            483,
+            489,
+            436,
+            480,
+            418,
+            465,
+            460,
+            439,
+            461,
+            467,
+            437,
+            442,
+            476,
+            454,
+            464,
+            475,
+            428
+          ]
+        },
+        "digest": "05983BDEB928270B2DC7F8F3DE8852F29206460EFEB9F77744922EB54D7F0F73"
+      }
+    }
+  ]
+}

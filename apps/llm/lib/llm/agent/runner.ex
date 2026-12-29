@@ -9,8 +9,6 @@ defmodule Llm.Agent.Runner do
   requests lives in the last user message.
   """
 
-  require Logger
-
   alias Llm.Agent.Request
 
   @llm_open_file_max_chars 20_000
@@ -20,22 +18,6 @@ defmodule Llm.Agent.Runner do
   @history_recent_messages 12
   @history_max_chars 12_000
   @section_header_chars 1_000
-
-  # OWNER INPUT REQUIRED: the mutation/build tool names, read from
-  # Llm.ToolRouter.tools() — not guessed. While this list is empty,
-  # :read_only falls back to the full tool set (fail-safe).
-  @mutation_tool_names [
-    "editor_write_file",
-    "editor_patch_file",
-    "editor_delete_path",
-    "editor_move_path",
-    "editor_create_directory",
-    "editor_index_project",
-    "mix_compile",
-    "mix_test",
-    "mix_deps_get",
-    "mix_run"
-  ]
 
   @tool_required_phrases [
     "where is",
@@ -82,7 +64,12 @@ defmodule Llm.Agent.Runner do
 
     git_context = git_context_section(request.git_status)
     related_context = request.related_context || ""
-    memory_context = Llm.Memory.Hook.recall_section(request)
+    # Keep conversational follow-ups, but do not inject old assignment journals
+    # into an evidence-based review. SourceMemory rechecks its own cache locally.
+    memory_context =
+      if investigation(request) && System.get_env("VENICE_V7") == "1",
+        do: "",
+        else: Llm.Memory.Hook.recall_section(request)
     intent = Llm.Agent.Intent.contract(request.objective, request.selected_file)
 
     history = history_messages(request.conversation_id)
@@ -144,6 +131,7 @@ defmodule Llm.Agent.Runner do
     with {:ok, response} <-
            Llm.tool_chat(messages,
              tools: editor_tools(request, max_tokens),
+             read_only: request.policy == :read_only,
              investigate: investigation(request),
              tool_choice: tool_choice_for(request.objective),
              workspace_root: root,
@@ -407,21 +395,7 @@ defmodule Llm.Agent.Runner do
     end
   end
 
-  defp apply_policy(tools, :read_only) do
-    case @mutation_tool_names do
-      [] ->
-        Logger.warning(
-          "Llm.Agent.Runner :read_only policy is inert until @mutation_tool_names " <>
-            "is filled with verified names from Llm.ToolRouter.tools()"
-        )
-
-        tools
-
-      names ->
-        Enum.reject(tools, &(tool_name(&1) in names))
-    end
-  end
-
+  defp apply_policy(tools, :read_only), do: Llm.Investigation.read_tools(tools)
   defp apply_policy(tools, _policy), do: tools
 
   defp echo_hello_world?(tool) do

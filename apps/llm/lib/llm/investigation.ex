@@ -4,6 +4,8 @@ defmodule Llm.Investigation do
   instructions. A checked quote establishes provenance, not semantic truth.
   """
   require Logger
+  alias Llm.RetainedEvidence
+  alias Llm.Review
   alias Llm.SourceMemory
   alias SymbrellaCore.Evidence
 
@@ -31,19 +33,24 @@ defmodule Llm.Investigation do
     }
   }
 
+  @spec read_tools([map()]) :: [map()]
+  def read_tools(tools), do: Enum.filter(tools, &(name(&1) in @safe))
+
   @spec start(keyword()) :: keyword()
   def start(opts) do
     case Keyword.get(opts, :investigate) do
       question when is_binary(question) and question != "" ->
-        tools = Enum.filter(opts[:tools], &(name(&1) in @safe))
+        tools = read_tools(opts[:tools])
+        memory = open_memory(opts, tools, question)
+        v6 = not is_nil(memory) and System.get_env("VENICE_V6") == "1"
         plan = plan(question)
+        plan = if v6, do: Review.objectives(plan), else: plan
         state = %{sources: [], plan: plan, seen: MapSet.new(), lines: %{}, notes: [], checked: %{},
                   stale: 0, recent: [], overlaps: 0}
-        memory = open_memory(opts, tools, question)
         evidence =
           if memory && System.get_env("VENICE_EVIDENCE") != "0", do: Evidence.new(plan)
 
-        state = Map.merge(state, %{memory: memory, evidence: evidence})
+        state = Map.merge(state, %{memory: memory, evidence: evidence, v6: v6, reduced: 0})
         state =
           if memory do
             Enum.reduce(memory.recalled, state, fn {path, n, line}, acc ->
@@ -57,13 +64,63 @@ defmodule Llm.Investigation do
             state
           end
 
+        state = discover(state, question, tools)
+        state =
+          if state[:preflight] && System.get_env("VENICE_V75") != "0" do
+            Map.put(state, :retention, RetainedEvidence.new([question]))
+          else
+            state
+          end
+
+        # A revalidated cache entry may have dropped out of the ranked prompt.
+        # Give coverage only to visible excerpts and later tool observations.
+        state =
+          if state[:preflight] do
+            ranked = Enum.take(SourceMemory.excerpts(state.memory), 12)
+            keys = Enum.map(state.preflight ++ ranked, fn [path, n, _] -> {path, n} end)
+            %{state | lines: Map.take(state.lines, keys)}
+          else
+            state
+          end
+
+        Llm.VeniceRun.progress(%{
+          v6: v6, reduced: 0, retention: Map.has_key?(state, :retention), retained_count: 0,
+          evidence: not is_nil(evidence),
+          objectives: length(plan),
+          quotes: 0
+        })
+
         Logger.info("Investigation objectives=#{length(plan)}")
-        opts |> Keyword.put(:tools, tools ++ [@schema]) |> Keyword.put(:ledger, state)
+        schema =
+          if v6 do
+            @schema
+            |> put_in([:function, :parameters, :required], ~w(objective path line finding))
+            |> put_in([:function, :description],
+              "Record evidence by objective ID, exact path, line and finding. Omit quote for ranked_source_lines.")
+          else
+            @schema
+          end
+
+        opts |> Keyword.put(:tools, tools ++ [schema]) |> Keyword.put(:ledger, state)
 
       _ ->
         opts
     end
   end
+
+  defp discover(%{v6: true, evidence: %{}} = s, question, tools) do
+    if System.get_env("VENICE_V7") == "1" do
+      Llm.Preflight.run(s, question, Enum.map(tools, &name/1), &Llm.ToolRouter.call/2)
+    else
+      s
+    end
+  rescue
+    _ ->
+      Logger.warning("V7 local discovery failed. Continuing with the regular investigation.")
+      s
+  end
+
+  defp discover(s, _, _), do: s
 
   defp open_memory(opts, tools, question) do
     if System.get_env("VENICE_SYMBRELLA") == "1" and
@@ -137,15 +194,73 @@ defmodule Llm.Investigation do
           context
         end
 
+      context =
+        if s[:v6] do
+          context
+          |> Map.put(:missing_quote_ids, Review.gaps(s))
+          |> Map.put(:sources, Enum.take(s.sources, 14))
+        else
+          context
+        end
+
+      context =
+        if s[:preflight] do
+          grouped = Enum.group_by(s.preflight, &hd/1, &tl/1)
+          context
+          |> Map.put(:local_source_lines, grouped)
+          |> Map.put(:objective_locations, Llm.ReviewIntegrity.leads(s))
+        else
+          context
+        end
+
+      context =
+        if s[:retention] do
+          Map.put(context, :retained_lines, s.retention.selected)
+        else
+          context
+        end
+
       data =
         if s.memory do
           context
-          |> Map.put(:ranked_source_lines, SourceMemory.excerpts(s.memory))
+          |> Map.put(:ranked_source_lines, Enum.take(SourceMemory.excerpts(s.memory), if(s[:v6], do: 12, else: 20)))
           |> Map.put(:recent_search_hits, s.notes |> Enum.filter(&is_binary/1) |> Enum.take(10))
         else
           Map.put(context, :excerpts, Enum.reverse(s.notes))
         end
         |> Jason.encode!()
+
+      reminder =
+        if s[:v6] do
+          "For each objective in missing_quote_ids with support, call record_evidence before answering. " <>
+            "Use a complete line from an earlier read. ranked_source_lines are [path,line,quote]. " <>
+            "Omit quote for ranked lines. Batch independent checkpoints. Mark unsupported objectives unresolved. " <>
+            "Prefer a targeted read of new lines to repeating old ranges."
+        else
+          ""
+        end
+
+      reminder =
+        if s[:preflight] do
+          reminder <> "\n" <> Llm.ReviewIntegrity.guidance() <> "local_source_lines maps each relative path to [line,quote] pairs from local reads. " <>
+            "Use these with record_evidence immediately. Cite only shown lines. " <>
+            "Check implementation before treating status comments as defects. " <>
+            "Use exact workspace-relative path:line for every citation. In your final response, " <>
+            "include a separate plain line for each supported objective still missing a quote, " <>
+            "using this exact format: [O1] relative/path.ex:42 | complete trimmed source line " <>
+            "(replace 1 with the objective number). Copy the exact source, without Markdown wrapping. " <>
+            "If no supporting line exists, mark the objective unresolved.\n"
+        else
+          reminder
+        end
+
+      reminder =
+        if s[:retention] do
+          reminder <> "retained_lines are earlier [path,line,quote] reads. Compare matching " <>
+            "implementation and test lines. Check order and distinguish rejected from successful events.\n"
+        else
+          reminder
+        end
 
       # Keep generated and workspace text out of the system role.
       messages ++ [%{role: "user", content: """
@@ -157,7 +272,7 @@ defmodule Llm.Investigation do
       If evidence is sufficient, answer directly. Report unresolved items explicitly.
       Before answering, check claims against source lines and distinguish inferences from facts.
       Cite relative paths and line numbers. Search misses alone do not prove absence.
-      #{data}
+      #{reminder}#{data}
       """}]
     else
       messages
@@ -167,10 +282,19 @@ defmodule Llm.Investigation do
   @spec execute(map(), keyword(), (map() -> map())) :: map()
   def execute(call, opts, run) do
     cond do
-      is_nil(opts[:ledger]) -> run.(call)
-      call.name == @checkpoint -> check(opts[:ledger], call.arguments)
-      call.name in @safe and Enum.any?(opts[:tools], &(name(&1) == call.name)) -> run.(call)
+      is_nil(opts[:ledger]) and opts[:read_only] != true -> run.(call)
+      not is_nil(opts[:ledger]) and call.name == @checkpoint -> check(opts[:ledger], call.arguments)
+      call.name in @safe and Enum.any?(opts[:tools] || [], &(name(&1) == call.name)) -> run.(call)
       true -> %{ok: false, error: "Tool unavailable in read-only investigation"}
+    end
+  end
+
+  defp check(%{v6: true} = s, %{"path" => path, "line" => n} = args)
+       when not is_map_key(args, "quote") do
+    choices = (get_in(s, [:retention, :selected]) || []) ++ Map.get(s, :preflight, []) ++ Enum.take(SourceMemory.excerpts(s.memory), 12)
+    case Enum.find(choices, fn [p, line, _] -> p == path and line == n end) do
+      [^path, ^n, quote] -> check(s, Map.put(args, "quote", quote))
+      _ -> %{ok: false, error: "Supply the exact quote for a line outside ranked_source_lines."}
     end
   end
 
@@ -193,11 +317,33 @@ defmodule Llm.Investigation do
     next =
       Enum.zip(calls, tl(batch))
       |> Enum.reduce(s, fn {call, msg}, acc ->
-        case Jason.decode(msg.content) do
+        decoded = Jason.decode(msg.content)
+        acc =
+          if call.name == @checkpoint do
+            acc = Map.update(acc, :attempts, 1, &(&1 + 1))
+            if match?({:ok, %{"ok" => true}}, decoded),
+              do: acc, else: Map.update(acc, :rejected, 1, &(&1 + 1))
+          else
+            acc
+          end
+        case decoded do
+          {:ok, %{"ok" => true, "result" => %{"v6_reused" => true}}}
+          when call.name == "editor_read_file" ->
+            %{acc | reduced: acc.reduced + 1}
+
           {:ok, %{"ok" => true, "result" => result}} -> ingest(acc, call, result)
           _ -> acc
         end
       end)
+
+    next =
+      if next[:retention] do
+        retained = RetainedEvidence.select(next.retention, next.lines)
+        Llm.VeniceRun.progress(%{retained_count: length(retained.selected)})
+        %{next | retention: retained}
+      else
+        next
+      end
 
     unchanged = before == {map_size(next.checked), MapSet.size(next.seen)}
     stale = if unchanged, do: s.stale + 1, else: 0
@@ -206,9 +352,12 @@ defmodule Llm.Investigation do
       Logger.info("V5 parsed_facts=#{r.verified} leads=#{r.identified} index_agreements=#{r.corroborated} " <>
         "conflicts=#{length(r.contradicted)} stale_locations=#{length(r.stale)} no_leads=#{inspect(r.unresolved)}")
     end
+    Llm.VeniceRun.progress(%{quotes: map_size(next.checked), reduced: Map.get(next, :reduced, 0),
+      attempts: next[:attempts] || 0, rejected: next[:rejected] || 0})
     Logger.info("Evidence quotes=#{map_size(next.checked)}/#{length(s.plan)} " <>
       "lines=#{map_size(next.lines)} overlapping_lines=#{next.overlaps} stalled=#{stale}")
-    %{next | stale: stale, recent: Enum.take(s.recent ++ [batch], -2)}
+    keep = if s[:v6], do: -1, else: -2
+    %{next | stale: stale, recent: Enum.take(s.recent ++ [batch], keep)}
   end
 
   defp ingest(s, call, result) do
@@ -216,10 +365,12 @@ defmodule Llm.Investigation do
     s =
       if e && e.revision != s.evidence.revision do
         path = result["path"]
+        s = if s[:retention], do: %{s | retention: RetainedEvidence.drop(s.retention, path)}, else: s
         memory =
           if s.memory do
             %{s.memory | items: Enum.reject(s.memory.items, fn item -> elem(item.id, 0) == path end)}
           end
+        s = if s[:preflight], do: %{s | preflight: Enum.reject(s.preflight, &(hd(&1) == path))}, else: s
         %{s | memory: memory, notes: [],
               sources: Enum.reject(s.sources, &(hd(&1) == path)),
               lines: Map.reject(s.lines, fn {{p, _}, _} -> p == path end),
@@ -247,6 +398,12 @@ defmodule Llm.Investigation do
     lines = if page["truncated"] == true or String.ends_with?(text, "\n") or text == "",
       do: Enum.drop(lines, -1), else: lines
     rows = Enum.with_index(lines, first)
+    s =
+      if s[:retention] do
+        %{s | retention: RetainedEvidence.admit(s.retention, path, rows)}
+      else
+        s
+      end
     source = [path, first, page["end_line"], page["next_line"]]
     s = %{s | sources: Enum.take(Enum.uniq([source | s.sources]), 40)}
     Enum.reduce(rows, s, fn {line, n}, acc ->
@@ -305,8 +462,27 @@ defmodule Llm.Investigation do
     case opts[:ledger] do
       %{memory: %{} = memory} = s ->
         SourceMemory.save(memory)
-        {:ok, audited} = audit_ranges(answer, s.lines)
-        {:ok, audited <> Evidence.report(Map.get(s, :evidence))}
+        root = if s[:v6] == true and Enum.any?(opts[:tools] || [], &(name(&1) == "editor_read_file")),
+          do: memory.root
+        {:ok, audited} = audit_ranges(answer, s.lines, root)
+        s =
+          if s[:preflight] do
+            checked = Llm.ReviewCitations.checkpoints(answer, s)
+            Llm.VeniceRun.progress(%{quotes: map_size(checked), final_quotes: map_size(checked) - map_size(s.checked),
+              attempts: s[:attempts] || 0, rejected: s[:rejected] || 0})
+            %{s | checked: checked}
+          else
+            s
+          end
+
+        warning = if s[:v6], do: Review.warning(s), else: ""
+        caution =
+          if s[:preflight] do
+            Llm.ReviewIntegrity.caution(answer) <> Llm.ReviewIntegrity.receipts(s)
+          else
+            ""
+          end
+        {:ok, warning <> audited <> caution <> Evidence.report(Map.get(s, :evidence))}
 
       ledger ->
         audit_v3(result, ledger)
@@ -338,9 +514,9 @@ defmodule Llm.Investigation do
     end
   end
 
-  defp audit_ranges(answer, lines) do
+  defp audit_ranges(answer, lines, root) do
     paths = lines |> Map.keys() |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
-    refs = Regex.scan(~r/([a-zA-Z0-9_.\/-]+\.[a-zA-Z0-9]+):~?([0-9]{1,8})\b(?:[-–]([0-9]{1,8})\b)?/u, answer)
+    refs = Llm.ReviewCitations.scan(answer)
     results =
       Enum.map(refs, fn [ref, path, first | rest] ->
         a = String.to_integer(first)
@@ -362,21 +538,41 @@ defmodule Llm.Investigation do
       end)
 
     counts = Enum.frequencies_by(results, &elem(&1, 0))
+    missing = length(results) - Map.get(counts, :covered, 0)
+    Llm.VeniceRun.progress(%{covered: Map.get(counts, :covered, 0), citations: length(results)})
     Logger.info("Symbrella citation coverage references=#{length(results)} counts=#{inspect(counts)}")
     issues =
       results
       |> Enum.reject(&(elem(&1, 0) == :covered))
       |> Enum.uniq()
-      |> Enum.take(8)
+      |> Enum.take(12)
       |> Enum.map_join(", ", fn {status, ref} -> "#{ref} (#{status})" end)
 
-    if issues == "", do: {:ok, answer}, else: {:ok, answer <> "\n\nCitation check: " <> issues}
+    located = if root, do: Review.locate(results, root, &Llm.ToolRouter.call/2), else: []
+    Llm.VeniceRun.progress(%{late_locations: length(located)})
+    note =
+      if located == [] do
+        ""
+      else
+        "\n\nLocated after the answer (line ranges only, claims unverified): " <> Enum.join(located, ", ")
+      end
+
+    status =
+      cond do
+        results == [] -> "\n\nCitation check: no explicit file and line pairs recognized."
+        issues == "" -> ""
+        true ->
+          unique = results |> Enum.reject(&(elem(&1, 0) == :covered)) |> Enum.uniq() |> length()
+          "\n\nCitation check: #{missing} uncovered mentions (#{unique} distinct, showing up to 12). " <> issues
+      end
+    {:ok, answer <> status <> note}
   end
 
   @spec stop(map()) :: atom() | nil
   def stop(s) do
     cond do
       is_nil(s.evidence) and map_size(s.checked) > 0 and map_size(s.checked) == length(s.plan) -> :evidence_ready
+      s[:v6] == true and Llm.VeniceRun.review_target?() -> :review_target
       s.stale >= 3 -> :no_progress
       Llm.VeniceRun.reserve_final?() -> :cost_reserve
       true -> nil

@@ -91,7 +91,16 @@ defmodule Llm.Evaluation.Groundside do
           "Cite exactly 1 decisive location."
       end
 
-    q["prompt"] <> " " <> instruction
+    format =
+      cond do
+        String.contains?(q["prompt"], "name/arity") ->
+          "Use a bare function name and arity like run/2. Omit the module prefix."
+        String.contains?(q["prompt"], "atom") ->
+          "Give just the atom name without a colon, quotes or explanation."
+        true -> ""
+      end
+
+    Enum.join([q["prompt"], instruction, format], " ") |> String.trim()
   end
 
   @spec prompt(map()) :: binary()

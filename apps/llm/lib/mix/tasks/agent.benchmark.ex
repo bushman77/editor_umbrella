@@ -59,7 +59,8 @@ defmodule Mix.Tasks.Agent.Benchmark do
       row = Probe.run(files, q, limit - spent)
       next = rows ++ [row]
       totals = Groundside.summary(next)
-      report = Map.merge(meta, %{results: next, summary: totals})
+      report = Map.merge(meta, %{results: next, summary: totals,
+        assisted_passed: Enum.count(next, & &1.assisted.passed)})
       File.write!(path, Jason.encode!(report, pretty: true))
       Mix.shell().info("#{row.id} status=#{row.status} correct=#{row.correct} cited=#{row.cited} passed=#{row.passed}")
       if row.status == :answered and not row.cited do
@@ -78,6 +79,7 @@ defmodule Mix.Tasks.Agent.Benchmark do
     end)
     summary = Groundside.summary(rows)
     Mix.shell().info(Jason.encode!(summary, pretty: true))
+    Mix.shell().info("Assisted passes: #{Enum.count(rows, & &1.assisted.passed)}/#{length(rows)}. Exit status uses raw score.")
     if summary.passed != length(selected), do: Mix.raise("Benchmark incomplete or failed. See #{path}")
     :ok
   end

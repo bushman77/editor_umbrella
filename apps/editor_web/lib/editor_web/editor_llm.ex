@@ -122,6 +122,17 @@ defmodule EditorWeb.EditorLlm do
   # socket's state — and hands the runner a plain struct with no LiveView in it.
   # Recording stays here in handle_success for now, so the runner must not
   # record (see record_turn in runner.ex).
+  @spec mode_request(term(), String.t()) :: {:trusted | :read_only, String.t()}
+  def mode_request("implement", question), do: {:trusted, question}
+
+  def mode_request("plan", question) do
+    {:read_only,
+     "Prepare an implementation plan only. Cite current file paths and lines, " <>
+       "then list proposed changes, risks and tests. Do not edit or run commands.\n" <> question}
+  end
+
+  def mode_request(_, question), do: {:read_only, question}
+
   @spec tool_agent_chat(map(), String.t(), String.t() | nil) ::
           {:ok, %{response: String.t() | map(), llm_context: map() | nil}} | {:error, term()}
   def tool_agent_chat(assigns, question, image \\ nil)
@@ -134,8 +145,10 @@ defmodule EditorWeb.EditorLlm do
         related_file_specs(assigns)
       )
 
+    {policy, objective} = mode_request(Map.get(assigns, :llm_mode), question)
+
     request = %Llm.Agent.Request{
-      objective: question,
+      objective: objective,
       workspace_root: root,
       selected_file: Map.get(assigns, :selected_file),
       git_status: Map.get(assigns, :cwd_git_status),
@@ -145,11 +158,22 @@ defmodule EditorWeb.EditorLlm do
       open_buffers: cached_open_files(root),
       conversation_id: assigns.llm_conversation_id,
       image: image,
-      policy: :trusted,
+      policy: policy,
       max_tokens:
-        min(@tool_chat_max_tokens, Application.get_env(:llm, :max_tokens, @tool_chat_max_tokens))
+        Llm.Venice.setting(
+          :max_tokens,
+          min(@tool_chat_max_tokens, Application.get_env(:llm, :max_tokens, @tool_chat_max_tokens))
+        )
     }
 
+    run_agent(request, Llm.backend())
+  end
+
+  defp run_agent(request, backend) when backend in [:venice, :cpp] do
+    Llm.Agent.Runner.run(request)
+  end
+
+  defp run_agent(request, :http) do
     # The model loads on the first request (Llm.ensure_backend_ready/0) and is
     # released when this one finishes, so the editor holds no VRAM between
     # questions -- the running-server equivalent of what `mix bonsai.run` gets
@@ -212,6 +236,10 @@ defmodule EditorWeb.EditorLlm do
     |> assign(:llm_context, nil)
     |> assign(:llm_pending_question, nil)
     |> assign(:llm_error, failure_message(kind, reason))
+  end
+
+  defp failure_message(:request_failed, {:reasoning_only, "length"}) do
+    "The model reached its output limit before answering. Check any changes already made before retrying with a narrower question."
   end
 
   defp failure_message(:request_failed, reason), do: "LLM request failed: #{inspect(reason)}"

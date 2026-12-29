@@ -29,9 +29,11 @@ defmodule SymbrellaCore.Evidence do
 
   def ingest(e, "editor_find_symbol", %{"symbols" => symbols}) when is_list(symbols) do
     Enum.reduce(symbols, e, fn
-      %{"path" => p, "start_line" => n, "name" => name}, acc
-      when is_binary(p) and is_integer(n) and is_binary(name) ->
-        index(acc, {p, n}, {:definition, name})
+      %{"path" => p, "name" => name} = hit, acc when is_binary(p) and is_binary(name) ->
+        case hit["def_line"] || hit["start_line"] do
+          n when is_integer(n) and n > 0 -> index(acc, {p, n}, {:definition, name, hit["arity"]})
+          _ -> acc
+        end
       _, acc -> acc
     end)
   end
@@ -220,8 +222,10 @@ defmodule SymbrellaCore.Evidence do
   def summary(e) do
     facts = Enum.map(Map.values(e.facts), fn f ->
       case e.index[{f.path, f.line}] do
-        {:definition, name} when f.kind == :definition and f.status == :verified ->
-          if String.starts_with?(f.label, name <> "/"), do: Map.put(f, :index_agrees, true), else: f
+        {:definition, name, arity} when f.kind == :definition and f.status == :verified ->
+          matches = if is_integer(arity), do: f.label == "#{name}/#{arity}",
+            else: String.starts_with?(f.label, name <> "/")
+          if matches, do: Map.put(f, :index_agrees, true), else: f
         _ -> f
       end
     end)

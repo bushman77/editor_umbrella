@@ -6,6 +6,28 @@ defmodule Llm.VeniceRun do
   """
   require Logger
 
+  @spec watch(pid(), reference(), (-> term())) :: term()
+  def watch(owner, ref, fun) do
+    key = {__MODULE__, :observer}
+    previous = Process.put(key, {owner, ref})
+
+    try do
+      fun.()
+    after
+      if previous, do: Process.put(key, previous), else: Process.delete(key)
+    end
+  end
+
+  @spec progress(map()) :: :ok
+  def progress(fields) do
+    if observer = Process.get({__MODULE__, :observer}) do
+      {owner, ref} = observer
+      send(owner, {:llm_progress, ref, fields})
+    end
+
+    :ok
+  end
+
   @spec track((-> term())) :: term()
   def track(fun) do
     if Llm.backend() == :venice and is_nil(Process.get(__MODULE__)) do
@@ -45,6 +67,18 @@ defmodule Llm.VeniceRun do
       end
     else
       fun.()
+    end
+  end
+
+  @doc "Soft review targets, leaving room for one final answer. Provider usage can overshoot."
+  @spec review_target?() :: boolean()
+  def review_target? do
+    case Process.get(__MODULE__) do
+      %{input: input, usd: usd, calls: n} when n > 0 ->
+        input + div(input, n) >= 90_000 or usd + div(usd, n) >= 5_000_000
+
+      _ ->
+        false
     end
   end
 
@@ -128,7 +162,16 @@ defmodule Llm.VeniceRun do
   end
 
   defp update(fun) do
-    if state = Process.get(__MODULE__), do: Process.put(__MODULE__, fun.(state))
+    if state = Process.get(__MODULE__) do
+      next = fun.(state)
+      Process.put(__MODULE__, next)
+
+      next
+      |> Map.take([:calls, :input, :output, :tools, :duplicates, :missing, :diem])
+      |> Map.put(:usd, dollars(next.usd))
+      |> progress()
+    end
+
     :ok
   end
 
