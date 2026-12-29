@@ -67,7 +67,8 @@ defmodule Llm.Agent.Runner do
     # Keep conversational follow-ups, but do not inject old assignment journals
     # into an evidence-based review. SourceMemory rechecks its own cache locally.
     memory_context =
-      if investigation(request) && System.get_env("VENICE_V7") == "1",
+      if investigation(request) &&
+           (Llm.Investigation.local_enabled?() or System.get_env("VENICE_V7") == "1"),
         do: "",
         else: Llm.Memory.Hook.recall_section(request)
     intent = Llm.Agent.Intent.contract(request.objective, request.selected_file)
@@ -204,13 +205,15 @@ defmodule Llm.Agent.Runner do
     NEVER use "/path/to/your/project", ".", "~", or any placeholder.
     For any list/search operation, use root = "#{root}" and path = "." if none is specified.
 
-    === PROJECT INDEX (PREFER THESE) ===
-    When a question names a module or function, start with editor_find_references,
-    editor_find_symbol or editor_read_symbol: they answer from the index, are
-    exhaustive, and one lookup replaces many file reads. Use editor_read_file
-    only for code you have no symbol for, or for lines around a symbol you
-    already located -- never to hunt for a function by paging. If an index tool
-    reports index_unavailable or not_indexed, fall back to editor_search_workspace.
+    === SOURCE DISCOVERY ===
+    For mixed projects use editor_workspace_languages if offered. For non-Elixir
+    files prefer editor_search_workspace and editor_source_outline when available.
+    Outline matches are only leads. Verify declarations and behavior using
+    editor_read_file before citing exact paths and lines. A missing match on a
+    partial page does not establish absence. Never claim a build or test ran
+    without its output. Mix tasks apply to Elixir projects only.
+    For indexed Elixir code prefer editor_find_references, editor_find_symbol
+    and editor_read_symbol. Fall back to text search if the index is unavailable.
 
     After editor_find_references, read the callers that matter with
     editor_read_symbol before judging impact. A reference list and an @spec tell
@@ -374,8 +377,9 @@ defmodule Llm.Agent.Runner do
   end
 
   defp investigation(%{policy: :read_only, image: nil, objective: objective}) do
-    if Llm.backend() == :venice and System.get_env("VENICE_INVESTIGATION") != "0",
-      do: objective
+    if Llm.Investigation.local_enabled?() or
+         (Llm.backend() == :venice and System.get_env("VENICE_INVESTIGATION") != "0"),
+       do: objective
   end
 
   defp investigation(_), do: nil
