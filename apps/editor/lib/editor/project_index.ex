@@ -160,6 +160,25 @@ defmodule Editor.ProjectIndex do
   end
 
   @doc false
+  @spec cached_chunk_embeddings(pos_integer(), String.t(), pos_integer(), String.t()) ::
+          %{optional(String.t()) => map()}
+  def cached_chunk_embeddings(project_id, path, parser_version, embedding_model) do
+    with %IndexedFile{id: file_id, analyzer_version: ^parser_version} <-
+           Repo.get_by(IndexedFile, project_index_id: project_id, path: path) do
+      from(c in SourceChunk,
+        where:
+          c.file_id == ^file_id and c.embedding_model == ^embedding_model and
+            not is_nil(c.embedding),
+        select: {c.content_sha256, c.embedding}
+      )
+      |> Repo.all()
+      |> Map.new()
+    else
+      _ -> %{}
+    end
+  end
+
+  @doc false
   # Removes files that are no longer eligible (deleted, renamed, now skipped).
   @spec delete_missing_files(IndexedProject.t(), [String.t()]) :: non_neg_integer()
   def delete_missing_files(%IndexedProject{id: project_id}, present_paths) do
@@ -355,7 +374,14 @@ defmodule Editor.ProjectIndex do
           embedding_model_identity: identity
         )
 
-      ranked
+      Enum.map(ranked, fn chunk ->
+        chunk
+        |> Map.put(
+          :embedding_cache_hit,
+          Map.get(chunk, :embedding_model) == identity and is_map(Map.get(chunk, :embedding))
+        )
+        |> Map.drop([:embedding])
+      end)
     end)
   end
 

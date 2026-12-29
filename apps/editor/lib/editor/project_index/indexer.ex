@@ -66,7 +66,7 @@ defmodule Editor.ProjectIndex.Indexer do
     progress = Keyword.get(opts, :on_progress, &broadcast(root, &1))
     progress.(%{root: root, phase: :analyzing, done: 0, total: total, failed: 0})
 
-    {done, failed} =
+    {done, failed, embedding_cache_hits} =
       listing.files
       |> Task.async_stream(&FileIndex.build/1,
         max_concurrency: max_concurrency(opts),
@@ -75,7 +75,7 @@ defmodule Editor.ProjectIndex.Indexer do
         ordered: false,
         zip_input_on_exit: true
       )
-      |> Enum.reduce({0, 0}, fn result, {done, failed} ->
+      |> Enum.reduce({0, 0, 0}, fn result, {done, failed, embedding_cache_hits} ->
         payload =
           case result do
             {:ok, payload} ->
@@ -89,7 +89,7 @@ defmodule Editor.ProjectIndex.Indexer do
               )
           end
 
-        payload = maybe_embed(payload)
+        {payload, file_cache_hits} = maybe_embed(payload, project.id, opts)
 
         :ok = ProjectIndex.write_file(project, payload)
         done = done + 1
@@ -99,7 +99,7 @@ defmodule Editor.ProjectIndex.Indexer do
           do:
             progress.(%{root: root, phase: :analyzing, done: done, total: total, failed: failed})
 
-        {done, failed}
+        {done, failed, embedding_cache_hits + file_cache_hits}
       end)
 
     removed = ProjectIndex.delete_missing_files(project, Enum.map(listing.files, & &1.relative))
@@ -109,6 +109,7 @@ defmodule Editor.ProjectIndex.Indexer do
       eligible: total,
       written: done,
       failed: failed,
+      embedding_cache_hits: embedding_cache_hits,
       removed: removed,
       skipped: listing.skipped
     }
@@ -181,7 +182,7 @@ defmodule Editor.ProjectIndex.Indexer do
 
   defp max_concurrency(opts) do
     requested = max(Keyword.get(opts, :max_concurrency, default_concurrency()), 1)
-    config = Application.get_env(:llm, :embeddings, [])
+    config = embedding_config(opts)
 
     if Keyword.get(config, :enabled, false) do
       min(requested, max(Keyword.get(config, :concurrency, 2), 1))
@@ -190,26 +191,48 @@ defmodule Editor.ProjectIndex.Indexer do
     end
   end
 
-  defp maybe_embed(%{chunks: chunks} = payload) when chunks != [] do
-    config = Application.get_env(:llm, :embeddings, [])
+  defp maybe_embed(%{chunks: chunks} = payload, project_id, opts) when chunks != [] do
+    config = embedding_config(opts)
 
     if Keyword.get(config, :enabled, false) do
       batch_size = max(Keyword.get(config, :batch_size, 16), 1)
       model = Keyword.get(config, :model, "jina-embeddings-v2-base-code")
       identity = "#{model}:#{Keyword.get(config, :dimensions, 768)}"
 
-      embedded =
-        chunks
+      cached =
+        ProjectIndex.cached_chunk_embeddings(
+          project_id,
+          payload.file.path,
+          payload.file.analyzer_version,
+          identity
+        )
+
+      {cached_chunks, missing_chunks} =
+        Enum.split_with(chunks, &Map.has_key?(cached, &1.content_sha256))
+
+      reused =
+        Enum.map(cached_chunks, fn chunk ->
+          Map.merge(chunk, %{embedding: cached[chunk.content_sha256], embedding_model: identity})
+        end)
+
+      embedded_missing =
+        missing_chunks
         |> Enum.chunk_every(batch_size)
         |> Enum.flat_map(fn batch ->
           texts = Enum.map(batch, &embedding_text(&1, payload.file.path))
 
-          case Llm.Embeddings.embed(texts) do
+          case Llm.Embeddings.embed(texts,
+                 enabled: true,
+                 provider: Keyword.get(config, :provider, :llama_cpp),
+                 model: model,
+                 dimensions: Keyword.get(config, :dimensions, 768),
+                 timeout: Keyword.get(config, :timeout, 30_000)
+               ) do
             {:ok, vectors} when length(vectors) == length(batch) ->
               Enum.zip_with(
                 batch,
                 vectors,
-                &Map.merge(&1, %{embedding: &2, embedding_model: identity})
+                &Map.merge(&1, %{embedding: %{"values" => &2}, embedding_model: identity})
               )
 
             _ ->
@@ -217,15 +240,25 @@ defmodule Editor.ProjectIndex.Indexer do
           end
         end)
 
-      %{payload | chunks: embedded}
+      positions =
+        Map.new(Enum.with_index(chunks), fn {chunk, index} -> {chunk.content_sha256, index} end)
+
+      embedded =
+        (reused ++ embedded_missing)
+        |> Enum.sort_by(&Map.get(positions, &1.content_sha256, 0))
+
+      {%{payload | chunks: embedded}, length(cached_chunks)}
     else
-      payload
+      {payload, 0}
     end
   rescue
-    _ -> payload
+    _ -> {payload, 0}
   end
 
-  defp maybe_embed(payload), do: payload
+  defp maybe_embed(payload, _project_id, _opts), do: {payload, 0}
+
+  defp embedding_config(opts),
+    do: Keyword.get(opts, :embedding_config, Application.get_env(:llm, :embeddings, []))
 
   defp embedding_text(chunk, path) do
     [

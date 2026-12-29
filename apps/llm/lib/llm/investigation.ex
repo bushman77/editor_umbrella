@@ -89,7 +89,7 @@ defmodule Llm.Investigation do
             state
           end
 
-        state = discover(state, question, tools)
+        state = discover(state, question, tools, opts)
 
         state =
           if state[:preflight] && (local_enabled?() or System.get_env("VENICE_V75") != "0") do
@@ -140,9 +140,9 @@ defmodule Llm.Investigation do
     end
   end
 
-  defp discover(%{v6: true, evidence: %{}} = s, question, tools) do
+  defp discover(%{v6: true, evidence: %{}} = s, question, tools, opts) do
     if local_enabled?() or System.get_env("VENICE_V7") == "1" do
-      Llm.Preflight.run(s, question, Enum.map(tools, &name/1), &Llm.ToolRouter.call/2)
+      Llm.Preflight.run(s, question, Enum.map(tools, &name/1), &Llm.ToolRouter.call/2, opts)
     else
       s
     end
@@ -152,7 +152,7 @@ defmodule Llm.Investigation do
       s
   end
 
-  defp discover(s, _, _), do: s
+  defp discover(s, _, _, _), do: s
 
   defp open_memory(opts, tools, question) do
     if (local_enabled?() or System.get_env("VENICE_SYMBRELLA") == "1") and
@@ -260,6 +260,8 @@ defmodule Llm.Investigation do
           context
           |> Map.put(:local_source_lines, grouped)
           |> Map.put(:objective_locations, Llm.ReviewIntegrity.leads(s))
+          |> Map.put(:objective_source_matches, Map.get(s, :objective_evidence, %{}))
+          |> Map.put(:retrieval_stats, Map.get(s, :discovery, %{}))
         else
           context
         end

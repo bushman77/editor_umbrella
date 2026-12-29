@@ -93,7 +93,7 @@ defmodule Llm.HybridSearch do
 
     text =
       normalize_term(
-        [field(chunk, :path, ""), field(chunk, :symbol, ""), field(chunk, :content, "")]
+        [field(chunk, :path) || "", field(chunk, :symbol) || "", field(chunk, :content) || ""]
         |> Enum.join(" ")
       )
 
@@ -103,14 +103,14 @@ defmodule Llm.HybridSearch do
 
     identifier_score =
       Enum.count(terms, fn term ->
-        String.contains?(normalize_term(field(chunk, :symbol, "")), term)
+        String.contains?(normalize_term(field(chunk, :symbol) || ""), term)
       end) * 3
 
     substring + term_score + identifier_score
   end
 
   defp semantic_score(query_vector, chunk) do
-    vector = field(chunk, :embedding)
+    vector = field(chunk, :embedding) |> embedding_values()
 
     if is_list(vector) and length(vector) == length(query_vector) and
          Enum.all?(vector, &is_number/1) do
@@ -121,7 +121,7 @@ defmodule Llm.HybridSearch do
   defp exact_match?(query, chunk) do
     text =
       normalize_term(
-        [field(chunk, :path, ""), field(chunk, :symbol, ""), field(chunk, :content, "")]
+        [field(chunk, :path) || "", field(chunk, :symbol) || "", field(chunk, :content) || ""]
         |> Enum.join(" ")
       )
 
@@ -141,4 +141,8 @@ defmodule Llm.HybridSearch do
 
   defp normalize_term(value), do: value |> String.downcase() |> String.trim()
   defp field(map, key, default \\ nil), do: Map.get(map, key, default)
+
+  defp embedding_values(%{"values" => vector}) when is_list(vector), do: vector
+  defp embedding_values(%{values: vector}) when is_list(vector), do: vector
+  defp embedding_values(vector), do: vector
 end

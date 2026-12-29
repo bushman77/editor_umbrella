@@ -88,6 +88,57 @@ defmodule Llm.EvidenceTest do
     assert Evidence.report(e) =~ "test outcomes"
   end
 
+  test "multilingual source stays observed until a parser supplies structural facts" do
+    source =
+      "public byte[] Export() {\n  throw new InvalidDataException(\"No conventional LODs\");\n}\n"
+
+    csharp = %{
+      "path" => "PreviewMeshExporter.cs",
+      "start_line" => 1,
+      "content" => source,
+      "byte_size" => byte_size(source)
+    }
+
+    e =
+      Evidence.ingest(
+        Evidence.new(["Why does export fail without conventional LODs?"]),
+        "editor_read_file",
+        csharp
+      )
+
+    assert Evidence.summary(e).observed == 3
+    assert Evidence.summary(e).verified == 0
+
+    outline = %{
+      "path" => "PreviewMeshExporter.cs",
+      "parser" => "tree-sitter-csharp",
+      "symbols" => [%{"line" => 1, "kind" => "method_declaration", "name" => "Export"}],
+      "candidates" => [%{"line" => 2, "preview" => "throw new InvalidDataException"}]
+    }
+
+    e = Evidence.ingest(e, "editor_source_outline", outline)
+    assert Enum.any?(Map.values(e.facts), &(&1.kind == :syntax_symbol and &1.status == :verified))
+
+    assert Enum.any?(
+             Map.values(e.facts),
+             &(&1.kind == :lexical_candidate and &1.status == :identified)
+           )
+
+    search = %{
+      "chunks" => [
+        %{
+          "path" => "PreviewMeshExporter.cs",
+          "start_line" => 1,
+          "end_line" => 3,
+          "retrieval" => %{"semantic_rank" => 1}
+        }
+      ]
+    }
+
+    e = Evidence.ingest(e, "editor_hybrid_search", search)
+    assert Evidence.summary(e).semantic_candidates == 1
+  end
+
   test "malformed files and clipped lines never become verified" do
     e = read(Evidence.new(["save"]), "def save(x) do\n")
     assert Evidence.summary(e).verified == 0

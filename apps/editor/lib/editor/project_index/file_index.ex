@@ -197,7 +197,7 @@ defmodule Editor.ProjectIndex.FileIndex do
 
   defp chunks(content, analysis, language) do
     content
-    |> Llm.SourceChunks.chunks(analysis)
+    |> Llm.SourceChunks.chunks(analysis, language: language)
     |> Enum.map(fn chunk ->
       chunk
       |> Map.put(:language, language)

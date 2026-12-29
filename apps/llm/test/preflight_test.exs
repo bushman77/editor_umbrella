@@ -71,6 +71,85 @@ defmodule Llm.PreflightTest do
     assert result.checked == %{}
   end
 
+  @tag :tmp_dir
+  test "retrieves a buried C# exception with the complete relevant method before inference", %{
+    tmp_dir: root
+  } do
+    fixture = Path.expand("fixtures/symbrella_v9/PreviewMeshExporter.cs", __DIR__)
+    path = "PreviewMeshExporter.cs"
+    destination = Path.join(root, path)
+    File.cp!(fixture, destination)
+    source = File.read!(destination)
+    lines = String.split(source, "\n")
+    start_line = Enum.find_index(lines, &String.contains?(&1, "public byte[] Export")) + 1
+    end_line = Enum.find_index(lines, &String.contains?(&1, "return Glb.Write")) + 2
+    question = "Why does this exporter fail when geometry has no conventional level of detail?"
+
+    state = %{
+      state()
+      | memory: %{state().memory | root: root},
+        plan: [question],
+        evidence: Evidence.new([question])
+    }
+
+    allowed = ~w(editor_hybrid_search editor_read_file editor_source_outline)
+
+    router = fn
+      "editor_hybrid_search", %{"query" => ^question} ->
+        {:ok,
+         %{
+           chunks: [
+             %{
+               path: path,
+               start_line: start_line,
+               end_line: end_line,
+               retrieval: %{score: 1.1, semantic_rank: 1, keyword_rank: 3}
+             }
+           ]
+         }}
+
+      "editor_read_file",
+      %{"path" => ^path, "start_line" => ^start_line, "end_line" => ^end_line} ->
+        selected =
+          lines |> Enum.slice(start_line - 1, end_line - start_line + 1) |> Enum.join("\n")
+
+        {:ok,
+         %{
+           path: path,
+           start_line: start_line,
+           end_line: end_line,
+           content: selected,
+           byte_size: byte_size(source),
+           truncated: false
+         }}
+
+      "editor_source_outline", %{"path" => ^path} ->
+        {:ok,
+         %{
+           path: path,
+           parser: "tree-sitter-csharp",
+           symbols: [%{line: start_line, kind: "method", name: "Export"}],
+           candidates: []
+         }}
+
+      name, _ ->
+        flunk("unexpected discovery tool #{name}")
+    end
+
+    result = Preflight.run(state, question, allowed, router)
+    selected = Enum.map(result.preflight, &Enum.at(&1, 2)) |> Enum.join("\n")
+
+    assert selected =~ "No conventional LODs"
+    assert selected =~ "foreach (var lod in lods)"
+    assert selected =~ "foreach (var section in lod.Sections)"
+    assert selected =~ "return Glb.Write(lods)"
+    assert length(result.preflight) > 6
+    assert result.discovery.chunks_selected == 1
+    assert result.discovery.objective_coverage == 1
+    assert result.objective_evidence[1] != []
+    assert result.evidence.facts[{path, start_line, "Export"}].status == :verified
+  end
+
   @path "elixir/apps/demo/lib/demo/application.ex"
   @source "defmodule Demo.Application do\n  @doc \"Start\"\n  def start(_, _), do: :ok\nend\n"
   @question "Identify the architecture, entry points and incomplete implementations."

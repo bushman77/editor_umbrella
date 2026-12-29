@@ -41,7 +41,13 @@ defmodule Llm.SourceChunks do
           structural_ranges(symbols, modules, tuple_size(lines), opts)
 
         _no_structure ->
-          windows(1, tuple_size(lines), nil, nil, "line_window", opts)
+          case Keyword.get(opts, :language) do
+            language when is_binary(language) ->
+              Llm.StructuralChunks.ranges(lines, language, opts)
+
+            _ ->
+              windows(1, tuple_size(lines), nil, nil, "line_window", opts)
+          end
       end
 
     ranges
@@ -130,9 +136,12 @@ defmodule Llm.SourceChunks do
     end)
   end
 
-  defp windows(start, stop, _module, _symbol, _strategy, _opts) when stop < start, do: []
+  @doc false
+  @spec windows(pos_integer(), integer(), String.t() | nil, String.t() | nil, String.t(), opts()) ::
+          [map()]
+  def windows(start, stop, _module, _symbol, _strategy, _opts) when stop < start, do: []
 
-  defp windows(start, stop, module, symbol, strategy, opts) do
+  def windows(start, stop, module, symbol, strategy, opts) do
     size = Keyword.get(opts, :window_lines, @default_window_lines)
     overlap = Keyword.get(opts, :overlap, @default_overlap)
     step = max(size - overlap, 1)
