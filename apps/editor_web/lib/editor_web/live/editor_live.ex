@@ -327,6 +327,7 @@ defmodule EditorWeb.EditorLive do
     {:noreply,
      socket
      |> LlmImage.clear()
+     |> dismiss_review()
      |> assign(:llm_modal_open?, false)
      |> assign(:llm_mode, "investigate")}
   end
@@ -383,6 +384,54 @@ defmodule EditorWeb.EditorLive do
     end
   end
 
+  def handle_event("review_action", %{"id" => id, "decision" => decision}, socket) do
+    case socket.assigns.review_action do
+      %{id: ^id, worker: pid, ref: ref, kind: kind, running: running} = action
+      when ref == socket.assigns.llm_run_ref ->
+        cond do
+          decision == "allow" and not running and kind == :edit and socket.assigns.dirty? ->
+            send(pid, {:review_decision, id, :deny})
+            {:noreply, assign(socket, review_action: nil, action_note: "Save your open changes before editing.")}
+
+          decision == "allow" and not running ->
+            send(pid, {:review_decision, id, :allow})
+            pending = if kind == :command, do: %{action | running: true}
+            {:noreply, assign(socket, review_action: pending)}
+
+          decision == "deny" ->
+            send(pid, {:review_decision, id, :deny})
+            note = if running, do: "Cancellation requested.", else: "Action declined."
+            {:noreply, assign(socket, review_action: nil, action_note: note)}
+
+          true -> {:noreply, socket}
+        end
+
+      _ -> {:noreply, socket}
+    end
+  end
+
+  def handle_event("undo_agent_edit", %{"id" => id}, socket) do
+    case socket.assigns.agent_undo do
+      [%{id: ^id} = undo | rest] when not socket.assigns.llm_loading? and not socket.assigns.dirty? ->
+        if undo.root == (Editor.ProjectRoot.find(socket.assigns.cwd) || socket.assigns.cwd) do
+          case Llm.WorkspaceActions.rollback(undo) do
+            :ok ->
+              {:noreply,
+               socket
+               |> assign(agent_undo: rest, action_note: "Undid edit to #{undo.path}")
+               |> refresh_agent_file(undo, undo.original)}
+
+            {:error, reason} ->
+              {:noreply, assign(socket, :action_note, "Undo refused (#{reason}). Disk content preserved.")}
+          end
+        else
+          {:noreply, assign(socket, :action_note, "Return to the original workspace before undoing.")}
+        end
+
+      _ -> {:noreply, socket}
+    end
+  end
+
   def handle_event("validate_llm", _params, socket), do: {:noreply, socket}
 
   def handle_event("remove_llm_image", _params, socket) do
@@ -408,6 +457,7 @@ defmodule EditorWeb.EditorLive do
        socket
        |> EditorLlm.apply_updates(prepared.socket_updates)
        |> assign(:llm_run_ref, ref)
+       |> assign(review_action: nil, project_result: nil, action_note: nil)
        |> assign(:llm_stats, %{mode: mode})
        |> assign(:llm_mode, if(mode == "implement", do: "investigate", else: mode))
        |> assign(:llm_form, to_form(%{"question" => ""}, as: :llm))
@@ -415,7 +465,13 @@ defmodule EditorWeb.EditorLive do
        |> start_async(:ask_llm, fn ->
          Llm.with_backend(provider, fn ->
            Llm.VeniceRun.watch(owner, ref, fn ->
-             EditorLlm.tool_agent_chat(request_assigns, question, image)
+             run = fn -> EditorLlm.tool_agent_chat(request_assigns, question, image) end
+             if mode == "implement" do
+               root = Editor.ProjectRoot.find(request_assigns.cwd) || request_assigns.cwd
+               Llm.WorkspaceActions.review(owner, ref, root, run)
+             else
+               run.()
+             end
            end)
          end)
        end)}
@@ -592,7 +648,7 @@ defmodule EditorWeb.EditorLive do
   # modal shows the failure and the task's own crash report stays in the log.
   def handle_async(:ask_llm, {:exit, reason}, socket) do
     Logger.error("LLM request task crashed: #{inspect(reason, limit: 20)}")
-    {:noreply, EditorLlm.handle_failure(socket, :task_crashed, reason)}
+    {:noreply, EditorLlm.handle_failure(dismiss_review(socket), :task_crashed, reason)}
   end
 
   @impl true
@@ -711,6 +767,43 @@ defmodule EditorWeb.EditorLive do
   end
 
   @impl true
+  def handle_info({:review_request, ref, pid, id, kind, root, details}, socket) do
+    if socket.assigns.llm_run_ref == ref and socket.assigns.llm_loading? and
+         socket.assigns.llm_modal_open? and is_nil(socket.assigns.review_action) do
+      action = %{id: id, worker: pid, ref: ref, kind: kind, root: root, details: details, running: false}
+      {:noreply, assign(socket, :review_action, action)}
+    else
+      send(pid, {:review_decision, id, :deny})
+      {:noreply, socket}
+    end
+  end
+
+  def handle_info({:review_done, ref}, socket) do
+    if socket.assigns.llm_run_ref == ref,
+      do: {:noreply, assign(socket, :review_action, nil)}, else: {:noreply, socket}
+  end
+
+  def handle_info({:task_result, ref, result}, socket) do
+    if socket.assigns.llm_run_ref == ref do
+      {:noreply, assign(socket, project_result: result, action_note: nil)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_info({:edit_applied, ref, undo}, socket) do
+    if socket.assigns.llm_run_ref == ref do
+      item = Map.put(undo, :id, Integer.to_string(System.unique_integer([:positive])))
+      {:noreply,
+       socket
+       |> assign(agent_undo: Enum.take([item | socket.assigns.agent_undo], 6),
+                 action_note: "Applied #{undo.path}. Validation pending.", project_result: nil)
+       |> refresh_agent_file(undo, undo.current.body)}
+    else
+      {:noreply, socket}
+    end
+  end
+
   def handle_info({:llm_progress, ref, stats}, socket) do
     if ref == socket.assigns.llm_run_ref do
       {:noreply, update(socket, :llm_stats, &Map.merge(&1, stats))}
@@ -1584,9 +1677,50 @@ defmodule EditorWeb.EditorLive do
                     </button>
                     <span :if={@llm_mode != "implement"}>Read-only tools</span>
                     <strong :if={@llm_mode == "implement"} class="text-amber-400">
-                      Next request can write files and run commands
+                      Review each diff and command before it runs
                     </strong>
                   </div>
+                  <div :if={@action_note} id="agent-action-note" role="status">{@action_note}</div>
+                  <%= if @review_action do %>
+                    <section id="agent-approval" class="my-2 space-y-2 rounded border border-amber-500 p-3">
+                      <strong class="text-amber-400">
+                        {cond do
+                          @review_action.running -> "Running project command · 120s limit"
+                          @review_action.kind == :edit -> "Review file changes"
+                          true -> "Run project code with your user permissions?"
+                        end}
+                      </strong>
+                      <p class="break-all">{@review_action.root}</p>
+                      <p :if={@review_action.kind == :command}>
+                        Commands can modify files outside this folder. Output goes to the active model.
+                        Undo covers approved file edits only.
+                      </p>
+                      <pre dir="ltr" class="max-h-[28dvh] overflow-auto whitespace-pre text-xs">{@review_action.details}</pre>
+                      <div class="flex gap-2">
+                        <button :if={!@review_action.running} id="approve-agent-action" type="button"
+                          class="llm-crt-button rounded px-3 py-1" phx-click="review_action"
+                          phx-value-id={@review_action.id} phx-value-decision="allow">
+                          {if @review_action.kind == :edit, do: "Apply this diff", else: "Run once"}
+                        </button>
+                        <button id="deny-agent-action" type="button" class="llm-crt-button rounded px-3 py-1"
+                          phx-click="review_action" phx-value-id={@review_action.id} phx-value-decision="deny">
+                          {if @review_action.running, do: "Cancel command", else: "Decline"}
+                        </button>
+                      </div>
+                    </section>
+                  <% end %>
+                  <details :if={@project_result && !@review_action} id="project-task-result">
+                    <summary class="cursor-pointer">
+                      Last command · {@project_result["termination"]} · exit {inspect(@project_result["exit_status"])}
+                      {if @project_result["truncated"], do: " · output truncated"}
+                    </summary>
+                    <pre class="max-h-[22dvh] overflow-auto whitespace-pre-wrap">{@project_result["output"]}</pre>
+                  </details>
+                  <button :if={@agent_undo != [] and not @llm_loading?} id="undo-agent-edit"
+                    class="llm-crt-button rounded px-2 py-1" type="button" disabled={@dirty?}
+                    phx-click="undo_agent_edit" phx-value-id={hd(@agent_undo).id}>
+                    Undo last edit · {hd(@agent_undo).path}
+                  </button>
                   <div :if={@llm_stats[:mode]} id="llm-run-stats" class="llm-crt-muted">
                     {if @llm_loading?, do: "Running", else: "Last run"} · {@llm_stats.mode}
                     <span :if={@llm_stats[:calls]}>
@@ -2018,6 +2152,7 @@ defmodule EditorWeb.EditorLive do
     |> assign(:entries, load_entries(cwd, workspace_root))
     |> assign(:sidebar_mode, :files)
     |> EditorState.assign_defaults()
+    |> assign(agent_undo: [], review_action: nil, action_note: nil, project_result: nil)
     |> assign(:folder_context_menu, nil)
     |> assign(:file_context_menu, nil)
     |> assign(:new_folder_form, to_form(%{"name" => ""}, as: :folder_action))
@@ -2046,8 +2181,30 @@ defmodule EditorWeb.EditorLive do
     end
   end
 
+  defp refresh_agent_file(socket, edit, body) do
+    path = Path.join(edit.root, edit.path)
+    socket = assign(socket, :entries, load_entries(socket.assigns.cwd, socket.assigns.workspace_root))
+    if is_binary(body) and not socket.assigns.dirty? do
+      EditorState.cache_file(path, body)
+      if socket.assigns.selected_file == path,
+        do: EditorState.apply_save(socket, body, "Updated on disk.", nil), else: socket
+    else
+      socket
+    end
+  end
+
+  defp dismiss_review(socket) do
+    if action = socket.assigns[:review_action] do
+      send(action.worker, {:review_decision, action.id, :deny})
+    end
+
+    assign(socket, :review_action, nil)
+  end
+
   defp reset_llm_mode(socket) do
-    assign(socket, llm_mode: "investigate", llm_run_ref: nil, llm_stats: %{})
+    socket
+    |> dismiss_review()
+    |> assign(action_note: nil, project_result: nil, llm_mode: "investigate", llm_run_ref: nil, llm_stats: %{})
   end
 
   defp reset_llm_conversation(socket, cwd),
