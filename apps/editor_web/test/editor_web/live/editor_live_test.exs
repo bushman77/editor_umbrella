@@ -3,6 +3,45 @@ defmodule EditorWeb.EditorLiveTest do
 
   import Phoenix.LiveViewTest
 
+  test "provider scopes isolate async workers and unwind after failures" do
+    default = Llm.backend()
+
+    Llm.with_backend(:venice, fn ->
+      assert Llm.backend() == :venice
+      assert Task.await(Task.async(fn -> Llm.backend() end)) == default
+
+      assert_raise RuntimeError, "stop", fn ->
+        Llm.with_backend(:http, fn ->
+          assert Llm.backend() == :http
+          raise "stop"
+        end)
+      end
+
+      assert Llm.backend() == :venice
+    end)
+
+    assert Llm.backend() == default
+    assert {:error, :invalid_provider} = Llm.select_provider("unknown")
+  end
+
+  test "settings offer both providers and keep the local profile selector", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/")
+    view |> element("#settings-menu-button") |> render_click()
+    assert has_element?(view, "#provider-local[aria-pressed=true]")
+    assert has_element?(view, "#provider-venice[aria-pressed=false]")
+    assert has_element?(view, "#settings-form select")
+    assert has_element?(view, "#active-provider", "Local")
+  end
+
+  test "Venice status distinguishes missing credentials from configured access" do
+    missing = %{backend: :venice, ready?: false, reason: :missing_venice_api_key}
+    assert %{label: "Unavailable", detail: "Set VENICE_API_KEY"} =
+             EditorWeb.SettingsMenu.status_view(missing)
+
+    assert %{label: "Configured"} =
+             EditorWeb.SettingsMenu.status_view(%{backend: :venice, ready?: true})
+  end
+
   test "llm async request payload keeps open-file context" do
     source_file = "/workspace/apps/editor_web/lib/editor_web/live/editor_live.ex"
     open_file = "/workspace/apps/editor/lib/editor/open_file_cache.ex"
