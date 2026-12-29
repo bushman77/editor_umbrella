@@ -4,6 +4,32 @@ defmodule Llm.WorkspaceActionsTest do
 
   @moduletag :tmp_dir
 
+  defp outline(root, path, code) do
+    File.write!(Path.join(root, path), code)
+    ToolRouter.with_workspace_root(root, fn ->
+      ToolRouter.call("editor_source_outline", %{"root" => root, "path" => path})
+    end)
+  end
+
+  test "Python outline parses without executing and falls back on malformed input", %{tmp_dir: root} do
+    source = "raise RuntimeError()\nasync def preview():\n    return build()\n"
+    assert {:ok, %{parser: "python-ast", symbols: symbols}} = outline(root, "pages.py", source)
+    assert %{"kind" => "AsyncFunctionDef", "name" => "preview", "line" => 2} in symbols
+    assert {:ok, %{parser: "lexical"}} = outline(root, "pages.py", "def broken(")
+  end
+
+  test "C# outline recognizes declarations and calls with the installed grammar", %{tmp_dir: root} do
+    source = "class Mesh {\n public void Export() { Glb.Write(); }\n}\n"
+    assert {:ok, result} = outline(root, "Mesh.cs", source)
+    if result.parser != "lexical" or System.get_env("CI_TEST_CSHARP") == "1" do
+      assert result.parser == "tree-sitter-csharp"
+      assert %{"kind" => "method_declaration", "name" => "Export", "line" => 2} in result.symbols
+      assert %{"kind" => "call", "name" => "Glb.Write", "line" => 2} in result.symbols
+    else
+      assert result.symbols == []
+    end
+  end
+
   defp start_action(root, name, args) do
     owner = self()
     ref = make_ref()
