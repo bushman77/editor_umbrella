@@ -576,6 +576,31 @@ defmodule Llm.ToolRouter do
       %{
         type: "function",
         function: %{
+          name: "editor_hybrid_search",
+          description:
+            "Ranks workspace source chunks using exact terms, identifiers, and compatible local embeddings. Returns source paths and line ranges. If embeddings are disabled, indexed keyword matches still work.",
+          parameters: %{
+            type: "object",
+            properties: %{
+              root: %{type: "string", description: "Absolute workspace root directory."},
+              query: %{
+                type: "string",
+                description: "Question, error text, identifier, or code fragment to find."
+              },
+              limit: %{
+                type: "integer",
+                minimum: 1,
+                maximum: 40,
+                description: "Maximum source chunks to return."
+              }
+            },
+            required: ["root", "query"]
+          }
+        }
+      },
+      %{
+        type: "function",
+        function: %{
           name: "editor_search_text",
           description:
             "Searches source/text files inside a workspace root using plain text matching. Paths are workspace-clamped. No regex and no shell execution.",
@@ -1108,6 +1133,21 @@ defmodule Llm.ToolRouter do
          count: length(hits),
          symbols: Enum.map(hits, &symbol_summary(&1, include_doc))
        }}
+    end
+  end
+
+  def call("editor_hybrid_search", args) when is_map(args) do
+    with {:ok, root} <- required_string(args, "root"),
+         {:ok, query} <- required_string(args, "query"),
+         {:ok, parsed_limit} <- optional_non_negative_integer(args, "limit"),
+         limit = parsed_limit || 12,
+         true <- limit in 1..40,
+         {:ok, absolute_root} <- workspace_root(root),
+         {:ok, chunks} <- Llm.ProjectIndex.hybrid_search(absolute_root, query, limit) do
+      {:ok, %{root: absolute_root, count: length(chunks), chunks: chunks}}
+    else
+      {:error, reason} -> {:error, index_error(reason)}
+      false -> {:error, %{error: "invalid_argument", argument: "limit"}}
     end
   end
 

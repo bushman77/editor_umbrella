@@ -8,6 +8,7 @@ defmodule Llm.HybridSearch do
   def search(query, chunks, opts \\ []) when is_binary(query) and is_list(chunks) do
     embed = Keyword.get(opts, :embed, &Llm.Embeddings.embed/1)
     k = Keyword.get(opts, :limit, 20)
+    model_identity = Keyword.get(opts, :embedding_model_identity)
     {query_vector, semantic_error} = query_vector(query, embed, opts)
 
     keyword_ranked =
@@ -20,6 +21,9 @@ defmodule Llm.HybridSearch do
     semantic_ranked =
       if query_vector do
         chunks
+        |> Enum.filter(fn chunk ->
+          is_nil(model_identity) or field(chunk, :embedding_model) == model_identity
+        end)
         |> Enum.map(&{&1, semantic_score(query_vector, &1)})
         |> Enum.filter(fn {_chunk, score} -> is_number(score) end)
         |> Enum.sort_by(fn {chunk, score} -> {-score, source_key(chunk)} end)

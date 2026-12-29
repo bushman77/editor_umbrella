@@ -118,6 +118,12 @@ defmodule Llm.ProjectIndex do
               arity :: non_neg_integer() | nil
             ) :: {:ok, [reference_hit()]} | error()
 
+  @doc "Workspace-scoped hybrid source retrieval over indexed chunks."
+  @callback hybrid_search(root(), query :: String.t(), limit :: pos_integer()) ::
+              {:ok, [map()]} | error()
+
+  @optional_callbacks hybrid_search: 3
+
   @doc """
   Builds or rebuilds the index for `root`, in the calling process.
 
@@ -152,6 +158,9 @@ defmodule Llm.ProjectIndex do
           {:ok, [reference_hit()]} | error()
   def find_references(root, module, function \\ nil, arity \\ nil),
     do: call(:find_references, [root, module, function, arity])
+
+  @spec hybrid_search(root(), String.t(), pos_integer()) :: {:ok, [map()]} | error()
+  def hybrid_search(root, query, limit \\ 12), do: call(:hybrid_search, [root, query, limit])
 
   # A store that raises or exits must not take the caller (often the tool
   # loop) down; the failure is logged and returned.

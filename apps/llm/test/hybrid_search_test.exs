@@ -49,4 +49,26 @@ defmodule Llm.HybridSearchTest do
     assert [result] = Llm.HybridSearch.fuse([chunk, chunk], [], "A", [chunk, chunk])
     assert result.path == "a.ex"
   end
+
+  test "lexical search remains available while vectors from another model are ignored" do
+    chunk = %{
+      path: "a.cs",
+      start_line: 10,
+      end_line: 15,
+      symbol: "ValidateLods",
+      content: "throw new InvalidDataException(\"No conventional LODs\")",
+      embedding: [1.0, 0.0],
+      embedding_model: "old-model:768"
+    }
+
+    assert {:ok, [result], %{semantic_matches: 0}} =
+             Llm.HybridSearch.search("No conventional LODs", [chunk],
+               embedding_model_identity: "jina-embeddings-v2-base-code:768",
+               embed: fn _ -> {:ok, [[0.0, 1.0]]} end
+             )
+
+    assert result.path == chunk.path
+    assert result.retrieval.keyword_rank == 1
+    assert result.retrieval.semantic_rank == nil
+  end
 end

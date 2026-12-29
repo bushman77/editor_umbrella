@@ -27,7 +27,7 @@ defmodule Editor.ProjectIndex do
   alias Editor.Repo
 
   # Bump when the tables' meaning changes; older indexes are rebuilt.
-  @schema_version 1
+  @schema_version 2
   @insert_batch 500
   @registry Editor.ProjectIndex.Registry
   @task_supervisor Editor.ProjectIndex.TaskSupervisor
@@ -206,7 +206,9 @@ defmodule Editor.ProjectIndex do
       :content_sha256,
       :strategy,
       :language,
-      :token_estimate
+      :token_estimate,
+      :embedding,
+      :embedding_model
     ]
 
   # -- Llm.ProjectIndex ------------------------------------------------------------
@@ -310,6 +312,50 @@ defmodule Editor.ProjectIndex do
       |> where_to_arity(arity)
       |> Repo.all()
       |> Enum.map(&reference_hit/1)
+    end)
+  end
+
+  @impl Llm.ProjectIndex
+  @spec hybrid_search(String.t(), String.t(), pos_integer()) ::
+          {:ok, [map()]} | Llm.ProjectIndex.error()
+  def hybrid_search(root, query, limit)
+      when is_binary(query) and is_integer(limit) and limit > 0 do
+    with_project(root, fn project_id ->
+      chunks =
+        from(c in SourceChunk,
+          join: f in IndexedFile,
+          on: f.id == c.file_id,
+          where: c.project_index_id == ^project_id,
+          order_by: [f.path, c.start_line],
+          limit: 5_000,
+          select:
+            {map(c, [
+               :module,
+               :symbol,
+               :start_line,
+               :end_line,
+               :content,
+               :content_sha256,
+               :language,
+               :embedding,
+               :embedding_model
+             ]), f.path}
+        )
+        |> Repo.all()
+        |> Enum.map(fn {chunk, path} -> Map.put(chunk, :path, path) end)
+
+      config = Application.get_env(:llm, :embeddings, [])
+
+      identity =
+        "#{Keyword.get(config, :model, "jina-embeddings-v2-base-code")}:#{Keyword.get(config, :dimensions, 768)}"
+
+      {:ok, ranked, _stats} =
+        Llm.HybridSearch.search(query, chunks,
+          limit: min(limit, 40),
+          embedding_model_identity: identity
+        )
+
+      ranked
     end)
   end
 

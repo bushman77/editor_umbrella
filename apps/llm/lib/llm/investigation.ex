@@ -12,7 +12,7 @@ defmodule Llm.Investigation do
   @read ~w(editor_read_file editor_read_symbol)
   @safe @read ++ ~w(editor_search_workspace editor_search_text editor_list_files
     editor_workspace_languages editor_source_outline
-    editor_find_symbol editor_find_references editor_git_diff editor_git_diff_stat
+    editor_find_symbol editor_find_references editor_hybrid_search editor_git_diff editor_git_diff_stat
     editor_git_log editor_git_blame)
   @checkpoint "record_evidence"
   @schema %{

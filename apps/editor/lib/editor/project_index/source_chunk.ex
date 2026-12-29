@@ -14,5 +14,7 @@ defmodule Editor.ProjectIndex.SourceChunk do
     field :strategy, :string
     field :language, :string
     field :token_estimate, :integer
+    field :embedding, :map
+    field :embedding_model, :string
   end
 end

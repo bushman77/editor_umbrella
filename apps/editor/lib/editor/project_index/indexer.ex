@@ -69,7 +69,7 @@ defmodule Editor.ProjectIndex.Indexer do
     {done, failed} =
       listing.files
       |> Task.async_stream(&FileIndex.build/1,
-        max_concurrency: Keyword.get(opts, :max_concurrency, default_concurrency()),
+        max_concurrency: max_concurrency(opts),
         timeout: Keyword.get(opts, :file_timeout, @default_file_timeout),
         on_timeout: :kill_task,
         ordered: false,
@@ -88,6 +88,8 @@ defmodule Editor.ProjectIndex.Indexer do
                 "Analysis did not finish: #{inspect(reason)}"
               )
           end
+
+        payload = maybe_embed(payload)
 
         :ok = ProjectIndex.write_file(project, payload)
         done = done + 1
@@ -176,6 +178,65 @@ defmodule Editor.ProjectIndex.Indexer do
   end
 
   defp default_concurrency, do: max(div(System.schedulers_online(), 2), 1)
+
+  defp max_concurrency(opts) do
+    requested = max(Keyword.get(opts, :max_concurrency, default_concurrency()), 1)
+    config = Application.get_env(:llm, :embeddings, [])
+
+    if Keyword.get(config, :enabled, false) do
+      min(requested, max(Keyword.get(config, :concurrency, 2), 1))
+    else
+      requested
+    end
+  end
+
+  defp maybe_embed(%{chunks: chunks} = payload) when chunks != [] do
+    config = Application.get_env(:llm, :embeddings, [])
+
+    if Keyword.get(config, :enabled, false) do
+      batch_size = max(Keyword.get(config, :batch_size, 16), 1)
+      model = Keyword.get(config, :model, "jina-embeddings-v2-base-code")
+      identity = "#{model}:#{Keyword.get(config, :dimensions, 768)}"
+
+      embedded =
+        chunks
+        |> Enum.chunk_every(batch_size)
+        |> Enum.flat_map(fn batch ->
+          texts = Enum.map(batch, &embedding_text(&1, payload.file.path))
+
+          case Llm.Embeddings.embed(texts) do
+            {:ok, vectors} when length(vectors) == length(batch) ->
+              Enum.zip_with(
+                batch,
+                vectors,
+                &Map.merge(&1, %{embedding: &2, embedding_model: identity})
+              )
+
+            _ ->
+              batch
+          end
+        end)
+
+      %{payload | chunks: embedded}
+    else
+      payload
+    end
+  rescue
+    _ -> payload
+  end
+
+  defp maybe_embed(payload), do: payload
+
+  defp embedding_text(chunk, path) do
+    [
+      "Language: #{chunk.language || "unknown"}",
+      "File: #{path}",
+      "Module: #{chunk.module || ""}",
+      "Symbol: #{chunk.symbol || ""}",
+      "Source:\n#{chunk.content}"
+    ]
+    |> Enum.join("\n")
+  end
 
   # Branch, HEAD and remote, when the root is a git checkout. Read-only git
   # commands; any failure just leaves the fields empty.
