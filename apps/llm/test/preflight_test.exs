@@ -3,10 +3,65 @@ defmodule Llm.PreflightTest do
   alias Llm.{Investigation, Preflight}
   alias SymbrellaCore.Evidence
 
+  @tools ~w(editor_find_symbol editor_read_file editor_list_files editor_search_workspace)
+
+  @tag :tmp_dir
+  test "mixed-language search, inventory and outline respect workspace boundaries", %{tmp_dir: root} do
+    for {path, source} <- [
+          {"PreviewMeshExporter.cs", "public static class PreviewMeshExporter {}"},
+          {"Unreal.csproj", "<Project />"},
+          {"scene.py", "def load_scene(): pass"},
+          {"main.rs", "fn main() {}"},
+          {"mesh.vert", "void main() {}"},
+          {"Dockerfile", "FROM scratch"}
+        ] do
+      File.write!(Path.join(root, path), source)
+    end
+
+    assert Llm.SourceTypes.language("Tools.CS") == "csharp"
+    refute Llm.SourceTypes.code?("scene.glb")
+    names = Llm.ToolRouter.tools() |> Investigation.read_tools() |> Enum.map(& &1.function.name)
+    assert "editor_source_outline" in names
+    assert "editor_workspace_languages" in names
+    refute "editor_write_file" in names
+
+    Llm.ToolRouter.with_workspace_root(root, fn ->
+      call = fn name, args -> Llm.ToolRouter.call(name, Map.put(args, "root", root)) end
+      assert {:ok, inventory} = call.("editor_workspace_languages", %{})
+      assert "Unreal.csproj" in inventory.manifests
+      assert "Dockerfile" in inventory.manifests
+      for lang <- ~w(csharp python rust glsl), do: assert(inventory.languages[lang] == 1)
+
+      assert {:ok, %{matches: [%{line: 1}]}} =
+               call.("editor_search_workspace", %{"query" => "PreviewMeshExporter"})
+
+      assert {:ok, %{candidates: [%{line: 1}], language: "csharp"}} =
+               call.("editor_source_outline", %{"path" => "PreviewMeshExporter.cs"})
+
+      assert {:error, %{error: "path_outside_workspace"}} =
+               call.("editor_source_outline", %{"path" => "../outside.cs"})
+    end)
+  end
+
+  test "explicit C# reads contribute source lines without Elixir index queries" do
+    path = "tools/unreal/PreviewMeshExporter.cs"
+    text = "public static class PreviewMeshExporter {}\n"
+    result = Preflight.run(state(), "Inspect #{path}", @tools, fn
+      "editor_read_file", %{"path" => ^path} ->
+        {:ok, %{path: path, content: text, start_line: 1, byte_size: byte_size(text), truncated: false}}
+
+      name, _ -> send(self(), {:unexpected, name})
+    end)
+
+    refute_received {:unexpected, _}
+    assert result.discovery.queries == 0
+    assert [path, 1, String.trim(text)] in result.preflight
+    assert result.checked == %{}
+  end
+
   @path "elixir/apps/demo/lib/demo/application.ex"
   @source "defmodule Demo.Application do\n  @doc \"Start\"\n  def start(_, _), do: :ok\nend\n"
   @question "Identify the architecture, entry points and incomplete implementations."
-  @tools ~w(editor_find_symbol editor_read_file editor_list_files editor_search_workspace)
 
   defp state do
     %{memory: %{root: "/example", items: [], cues: MapSet.new(), round: 0, recalled: []},
