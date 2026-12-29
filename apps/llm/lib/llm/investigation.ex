@@ -289,6 +289,9 @@ defmodule Llm.Investigation do
   @spec execute(map(), keyword(), (map() -> map())) :: map()
   def execute(call, opts, run) do
     cond do
+      is_nil(opts[:ledger]) and opts[:read_only] != true and Llm.WorkspaceActions.active?() ->
+        Llm.WorkspaceActions.execute(call, opts, run)
+
       is_nil(opts[:ledger]) and opts[:read_only] != true -> run.(call)
       not is_nil(opts[:ledger]) and call.name == @checkpoint -> check(opts[:ledger], call.arguments)
       call.name in @safe and Enum.any?(opts[:tools] || [], &(name(&1) == call.name)) -> run.(call)
