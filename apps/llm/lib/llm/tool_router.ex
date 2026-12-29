@@ -506,6 +506,38 @@ defmodule Llm.ToolRouter do
       %{
         type: "function",
         function: %{
+          name: "editor_workspace_languages",
+          description: "Count languages and locate build manifests in a workspace or subdirectory. Counts cover one page.",
+          parameters: %{
+            type: "object",
+            properties: %{
+              root: %{type: "string"},
+              path: %{type: "string"},
+              start_entry: %{type: "integer", minimum: 1}
+            },
+            required: ["root"]
+          }
+        }
+      },
+      %{
+        type: "function",
+        function: %{
+          name: "editor_source_outline",
+          description: "List declaration candidates by line for mixed-language source. Verify with editor_read_file before citing.",
+          parameters: %{
+            type: "object",
+            properties: %{
+              root: %{type: "string"},
+              path: %{type: "string"},
+              start_line: %{type: "integer", minimum: 1}
+            },
+            required: ["root", "path"]
+          }
+        }
+      },
+      %{
+        type: "function",
+        function: %{
           name: "editor_list_files",
           description:
             "List files in a workspace directory. Resume with start_entry set to next_entry.",
@@ -899,6 +931,50 @@ defmodule Llm.ToolRouter do
          truncated: truncated?,
          matches: matches
        }}
+    end
+  end
+
+  def call("editor_workspace_languages", args) when is_map(args) do
+    query = args |> Map.take(~w(root path start_entry)) |> Map.put("max_entries", 1000)
+
+    with {:ok, page} <- call("editor_list_files", query) do
+      paths = Enum.map(page.files, & &1.path)
+      known = Enum.filter(paths, &Llm.SourceTypes.indexable?/1)
+      manifests = Enum.filter(paths, fn path ->
+        Path.basename(path) in ~w(mix.exs package.json pyproject.toml requirements.txt Cargo.toml
+          CMakeLists.txt Makefile Dockerfile go.mod pom.xml build.gradle build.gradle.kts Gemfile) or
+          String.ends_with?(String.downcase(path), ~w(.csproj .fsproj .sln .uproject))
+      end)
+
+      {:ok, %{languages: Enum.frequencies_by(known, &Llm.SourceTypes.language/1),
+              files_scanned: length(paths), unclassified: length(paths) - length(known),
+              manifests: Enum.take(manifests, 32), manifest_count: length(manifests),
+              truncated: page.truncated, next_entry: page.next_entry}}
+    end
+  end
+
+  def call("editor_source_outline", args) when is_map(args) do
+    query = args |> Map.take(~w(root path start_line)) |> Map.put("max_bytes", 48_000)
+
+    with {:ok, path} <- required_string(query, "path"),
+         true <- Llm.SourceTypes.code?(path),
+         {:ok, page} <- call("editor_read_file", query),
+         true <- String.valid?(page.content) do
+      lines = String.split(page.content, "\n")
+      lines = if page.truncated, do: Enum.drop(lines, -1), else: lines
+      hits =
+        lines
+        |> Enum.with_index(page.start_line)
+        |> Enum.filter(fn {line, _} -> declaration_candidate?(line) end)
+        |> Enum.take(41)
+
+      next = if length(hits) > 40, do: elem(List.last(hits), 1), else: page.next_line
+      candidates = for {line, n} <- Enum.take(hits, 40), do: %{line: n, preview: String.trim(line)}
+      {:ok, %{path: page.path, language: Llm.SourceTypes.language(page.path), candidates: candidates,
+              next_line: next, truncated: page.truncated or length(hits) > 40}}
+    else
+      false -> {:error, %{error: "unsupported_source", message: "Expected a recognized UTF-8 code file"}}
+      error -> error
     end
   end
 
@@ -1918,8 +1994,21 @@ defmodule Llm.ToolRouter do
   defp file_extension_allowed?(_path, []), do: true
 
   defp file_extension_allowed?(path, extensions) do
-    Path.extname(path) in extensions
+    ext = Path.extname(path)
+    ext in extensions or String.downcase(ext) in extensions or
+      (extensions == Llm.SourceTypes.search_extensions() and Llm.SourceTypes.indexable?(path))
   end
+
+  defp declaration_candidate?(raw) when byte_size(raw) <= 240 do
+    line = String.trim(raw)
+    declaration = ~r/^(?:(?:export|default|async|pub|public|protected|private|internal|static|sealed|abstract|partial|virtual|override|inline|extern|unsafe|final)\s+)*(?:class|record|namespace|struct|interface|enum|defmodule|defp?|fn|func|function|trait|impl|type|module|object|fun|sub|CREATE\s+(?:TABLE|VIEW|FUNCTION))\b/i
+    method = ~r/^(?:[A-Za-z_][\w.:<>?,\[\]*&]*\s+){1,8}[A-Za-z_][\w:]*\s*\(/
+    not Regex.match?(~r/^(?:return|throw|new|if|for|while|using|await)\b|password|api[_-]?key|bearer\s|secret|token\s*[:=]/i, line) and
+      (Regex.match?(declaration, line) or Regex.match?(method, line))
+  end
+
+  defp declaration_candidate?(_), do: false
+
 
   defp search_extensions([]), do: Llm.SourceTypes.search_extensions()
   defp search_extensions(extensions), do: extensions
