@@ -9,6 +9,7 @@
 # move said applications out of the umbrella.
 import Config
 import_config "llama.exs"
+import_config "embeddings.exs"
 
 # Configure Mix tasks and generators
 config :editor,
@@ -18,21 +19,6 @@ config :editor,
 # The llm app reads the persistent project index through this module
 # (Llm.ProjectIndex behaviour); llm itself has no database dependency.
 config :llm, project_index: Editor.ProjectIndex
-
-# Local embeddings are disabled by default; repository text is never sent to
-# a remote embedding service unless a future provider is explicitly selected.
-config :llm, :embeddings,
-  enabled: System.get_env("LLM_EMBEDDINGS") in ["1", "true"],
-  provider: System.get_env("LLM_EMBEDDING_PROVIDER", "llama_cpp"),
-  host: System.get_env("LLM_EMBEDDING_HOST", "127.0.0.1"),
-  port: String.to_integer(System.get_env("LLM_EMBEDDING_PORT", "8091")),
-  model: System.get_env("LLM_EMBEDDING_MODEL", "jina-embeddings-v2-base-code"),
-  dimensions: String.to_integer(System.get_env("LLM_EMBEDDING_DIMENSIONS", "768")),
-  threads: String.to_integer(System.get_env("LLM_EMBEDDING_THREADS", "4")),
-  gpu_layers: String.to_integer(System.get_env("LLM_EMBEDDING_GPU_LAYERS", "0")),
-  concurrency: String.to_integer(System.get_env("LLM_EMBEDDING_CONCURRENCY", "2")),
-  batch_size: String.to_integer(System.get_env("LLM_EMBEDDING_BATCH_SIZE", "16")),
-  timeout: String.to_integer(System.get_env("LLM_EMBEDDING_TIMEOUT", "30000"))
 
 # Give the VRAM back after every Ask instead of holding the model between
 # questions. llama-server already starts on the first request rather than at

@@ -22,6 +22,10 @@ config :editor_web, EditorWeb.Endpoint,
   code_reloader: false,
   debug_errors: false
 
+config :llm, :embeddings,
+  enabled: true,
+  start_server: false
+
 config :llm,
   settings_path:
     Path.join(

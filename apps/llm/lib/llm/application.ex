@@ -3,6 +3,8 @@ defmodule Llm.Application do
 
   use Application
 
+  @llama_shutdown_timeout 30_000
+
   @impl true
   def start(_type, _args) do
     # Saved UI settings (model profile, temperature, tool rounds) must be in
@@ -21,7 +23,20 @@ defmodule Llm.Application do
       {Llm.ProjectMemory.Cache, []},
       {Llm.TokenCount, []},
       {Llm.Memory.Journal, []}
-    ] ++ llama_server_child_specs()
+    ] ++ embeddings_server_child_specs() ++ llama_server_child_specs()
+  end
+
+  # The embeddings server starts eager and stays warm for the lifetime of
+  # the app. Gated on `config :llm, :embeddings, start_server` so tests can
+  # run the client path with mocks without spawning a real llama-server.
+  # `enabled` (checked by Llm.Embeddings.embed/2) stays separate so the
+  # client can be disabled without touching the supervised process.
+  defp embeddings_server_child_specs do
+    if embeddings_server_enabled?() and Llm.backend() != :venice do
+      [Supervisor.child_spec({Llm.EmbeddingsServer, []}, shutdown: @llama_shutdown_timeout)]
+    else
+      []
+    end
   end
 
   # The :http backend supervises an external llama-server; the :cpp backend
@@ -31,7 +46,11 @@ defmodule Llm.Application do
       not Application.get_env(:llm, :enabled, true) -> []
       Llm.backend() == :venice -> []
       Llm.backend() == :cpp -> [{Llm.CppModel, []}]
-      true -> [{Llm.LlamaServer, []}]
+      true -> [Supervisor.child_spec({Llm.LlamaServer, []}, shutdown: @llama_shutdown_timeout)]
     end
+  end
+
+  defp embeddings_server_enabled? do
+    Application.get_env(:llm, :embeddings, []) |> Keyword.get(:start_server, false)
   end
 end
