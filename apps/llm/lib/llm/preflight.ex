@@ -163,7 +163,11 @@ defmodule Llm.Preflight do
     lines = Enum.uniq_by(lines, fn [path, line, _text] -> {path, line} end)
     selected_paths = MapSet.new(lines, fn [path, _, _] -> path end)
     selected_chunks = Enum.filter(retrieved, &MapSet.member?(selected_paths, &1.path))
-    outlines = ingest_outlines(selected_chunks, ask, allowed, e)
+
+    outline_candidates =
+      (paths ++ Enum.map(selected_chunks, & &1.path)) |> Enum.uniq() |> Enum.map(&%{path: &1})
+
+    outlines = ingest_outlines(outline_candidates, ask, allowed, e)
     e = outlines.evidence
 
     stats = %{
@@ -175,8 +179,20 @@ defmodule Llm.Preflight do
       files: length(groups),
       candidates_discovered: retrieval_stats.candidates,
       chunks_selected: assembly_stats.selected_chunks,
+      semantic_chunks_selected:
+        Enum.count(selected_chunks, &is_integer(get_in(&1, [:retrieval, :semantic_rank]))),
       evidence_tokens: assembly_stats.evidence_tokens,
+      context_budget: budget,
       embedding_cache_hits: retrieval_stats.cache_hits,
+      embedding_cache_misses: max(retrieval_stats.candidates - retrieval_stats.cache_hits, 0),
+      semantic_queries: retrieval_stats.queries,
+      vector_candidates: retrieval_stats.semantic_candidates,
+      structural_candidates: length(outline_candidates),
+      retrieval_duration_ms: retrieval_stats.duration_ms,
+      embedding_provider: retrieval_stats.embedding_provider,
+      embedding_model: retrieval_stats.embedding_model,
+      embedding_server_available: retrieval_stats.embedding_server_available,
+      fallback_reasons: retrieval_stats.fallback_reasons,
       repeated_reads: retrieval_stats.repeated_reads,
       objective_coverage: length(assembly_stats.objective_ids),
       semantic_candidates: retrieval_stats.semantic_candidates,
@@ -332,6 +348,8 @@ defmodule Llm.Preflight do
   end
 
   defp hybrid_retrieval(s, ask, allowed, evidence) do
+    started = System.monotonic_time(:millisecond)
+
     if "editor_hybrid_search" in allowed do
       {candidates, evidence, read_keys} =
         s.plan
@@ -350,22 +368,50 @@ defmodule Llm.Preflight do
 
       semantic = Enum.count(candidates, &is_integer(get_in(&1, [:retrieval, :semantic_rank])))
 
+      embedding = Application.get_env(:llm, :embeddings, [])
+      health = Llm.Embeddings.health()
+
+      health_reason =
+        case health do
+          {:ok, _} -> nil
+          {:error, reason} -> inspect(reason)
+        end
+
+      fallback_reasons =
+        cond do
+          health_reason -> [health_reason]
+          semantic == 0 -> ["no_semantic_ranked_chunks_returned_by_workspace_index"]
+          true -> []
+        end
+
       {evidence, candidates,
        %{
+         queries: length(s.plan),
          candidates: length(candidates),
          semantic_candidates: semantic,
          keyword_candidates: length(candidates) - semantic,
          cache_hits: Enum.count(candidates, &(field(&1, :embedding_cache_hit) == true)),
-         repeated_reads: max(length(candidates) - MapSet.size(read_keys), 0)
+         repeated_reads: max(length(candidates) - MapSet.size(read_keys), 0),
+         duration_ms: System.monotonic_time(:millisecond) - started,
+         embedding_provider: Keyword.get(embedding, :provider),
+         embedding_model: Keyword.get(embedding, :model),
+         embedding_server_available: match?({:ok, _}, health),
+         fallback_reasons: fallback_reasons
        }}
     else
       {evidence, [],
        %{
          candidates: 0,
+         queries: 0,
          semantic_candidates: 0,
          keyword_candidates: 0,
          cache_hits: 0,
-         repeated_reads: 0
+         repeated_reads: 0,
+         duration_ms: System.monotonic_time(:millisecond) - started,
+         embedding_provider: nil,
+         embedding_model: nil,
+         embedding_server_available: false,
+         fallback_reasons: ["hybrid_search_tool_unavailable"]
        }}
     end
   end

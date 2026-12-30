@@ -41,6 +41,17 @@ defmodule Llm.InvestigationTest do
     end
   end
 
+  test "the production initialization path keeps all numbered investigation objectives" do
+    prompt = """
+    Investigate the current AI3D Studio workspace. Use editor_workspace_languages to identify the programming languages. Use editor_source_outline to inspect the C# exporter. Focus specifically on: tools/unreal/PreviewMeshExporter.cs tools/unreal/Program.cs tools/unreal/UnrealInterchange.csproj tools/unreal/Glb.cs Determine: 1. How static meshes are currently exported. 2. Where conventional LOD handling occurs. 3. Why Nanite-only meshes may fail. 4. Whether Nanite conversion support already exists. 5. Which functions would require modification. Cite exact source paths and line numbers. Distinguish verified findings from assumptions. Do not modify files. Do not execute commands. Preserve all existing uncommitted changes.
+    """
+
+    initialized = Investigation.start(tools: [], investigate: String.trim(prompt))
+    assert length(initialized[:ledger].plan) == 5
+    assert Enum.at(initialized[:ledger].plan, 0) =~ "How static meshes are currently exported"
+    assert Enum.at(initialized[:ledger].plan, 4) =~ "Which functions would require modification"
+  end
+
   test "accepts only observed quotes and invalidates changed citations", %{opts: opts, state: s} do
     s = read(s, 1, "defmodule Counter do\n  use GenServer\nend")
     opts = Keyword.put(opts, :ledger, s)

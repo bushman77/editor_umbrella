@@ -17,6 +17,7 @@ defmodule SymbrellaCore.Evidence do
       facts: %{},
       index: %{},
       retrieval_candidates: [],
+      parsers: %{},
       stale: [],
       observed: 0,
       revision: 0
@@ -67,12 +68,13 @@ defmodule SymbrellaCore.Evidence do
   def ingest(e, "editor_source_outline", outline) when is_map(outline) do
     path = field(outline, :path)
     parser = field(outline, :parser, "lexical")
+    symbols = field(outline, :symbols, [])
 
     parsed? =
       is_binary(parser) and parser != "lexical" and not String.ends_with?(parser, "-partial")
 
     e =
-      Enum.reduce(field(outline, :symbols, []), e, fn symbol, acc ->
+      Enum.reduce(symbols, e, fn symbol, acc ->
         line = field(symbol, :line)
         name = field(symbol, :name) || field(symbol, :symbol) || field(symbol, :kind)
 
@@ -85,16 +87,37 @@ defmodule SymbrellaCore.Evidence do
         end
       end)
 
-    Enum.reduce(field(outline, :candidates, []), e, fn candidate, acc ->
-      line = field(candidate, :line)
-      preview = field(candidate, :preview)
+    e =
+      Enum.reduce(field(outline, :candidates, []), e, fn candidate, acc ->
+        line = field(candidate, :line)
+        preview = field(candidate, :preview)
 
-      if is_binary(path) and is_integer(line) and line > 0 and is_binary(preview) do
-        add(acc, path, line, :lexical_candidate, String.slice(preview, 0, 120), :identified)
-      else
-        acc
-      end
-    end)
+        if is_binary(path) and is_integer(line) and line > 0 and is_binary(preview) do
+          add(acc, path, line, :lexical_candidate, String.slice(preview, 0, 120), :identified)
+        else
+          acc
+        end
+      end)
+
+    accepted =
+      Enum.count(symbols, fn symbol ->
+        line = field(symbol, :line)
+        name = field(symbol, :name) || field(symbol, :symbol) || field(symbol, :kind)
+
+        is_binary(path) and is_integer(line) and line > 0 and is_binary(name) and
+          Map.has_key?(e.facts, {path, line, name})
+      end)
+
+    diagnostic = %{
+      parser: parser,
+      available: field(outline, :parser_available, parser != "lexical"),
+      fallback_reason: field(outline, :fallback_reason),
+      extracted: field(outline, :symbols_extracted, length(symbols)),
+      accepted: accepted,
+      rejected: max(field(outline, :symbols_extracted, length(symbols)) - accepted, 0)
+    }
+
+    %{e | parsers: Map.put(e.parsers, path, diagnostic)}
   end
 
   def ingest(e, "editor_hybrid_search", %{"chunks" => chunks}) when is_list(chunks) do
@@ -371,6 +394,27 @@ defmodule SymbrellaCore.Evidence do
   def report(e) do
     r = summary(e)
 
+    parser_report =
+      e.parsers
+      |> Enum.sort_by(&elem(&1, 0))
+      |> Enum.map_join("\n", fn {path, parser} ->
+        "- `#{path}` parser=#{parser.parser} available=#{parser.available} " <>
+          "symbols=#{parser.extracted} accepted=#{parser.accepted} rejected=#{parser.rejected} " <>
+          "fallback=#{parser.fallback_reason || "none"}"
+      end)
+
+    coverage_report =
+      r.coverage.partially_read
+      |> Enum.take(8)
+      |> Enum.map_join("\n", fn range ->
+        "- partially read `#{range.path}:#{range.lines}`"
+      end)
+
+    full_report =
+      r.coverage.fully_read
+      |> Enum.take(8)
+      |> Enum.map_join("\n", fn range -> "- fully read `#{range.path}:#{range.lines}`" end)
+
     examples =
       (Enum.flat_map(r.objectives, & &1.leads) ++ r.examples)
       |> Enum.uniq()
@@ -390,6 +434,14 @@ defmodule SymbrellaCore.Evidence do
     These checks cover source structure. They do not establish runtime behavior or test outcomes.
 
     #{examples}
+
+    Parser diagnostics:
+    #{if parser_report == "", do: "No source outlines were requested.", else: parser_report}
+
+    Source coverage:
+    Fully read files: #{length(r.coverage.fully_read)}; partially read files: #{length(r.coverage.partially_read)}; observed non-empty lines: #{r.coverage.observed_lines}.
+    #{if full_report == "", do: "No complete source file was read.", else: full_report}
+    #{if coverage_report == "", do: "No partial source ranges.", else: coverage_report}
     """
   end
 
@@ -456,7 +508,51 @@ defmodule SymbrellaCore.Evidence do
       contradicted: Enum.take(conflicts, 8),
       stale: Enum.take(e.stale, 8),
       unresolved: for(%{id: id, leads: []} <- objectives, do: id),
-      objectives: objectives
+      objectives: objectives,
+      parsers: e.parsers,
+      coverage: coverage(e.files, facts)
     }
   end
+
+  defp coverage(files, facts) do
+    rows =
+      Enum.map(files, fn {path, file} ->
+        numbers = Map.keys(file.rows) |> Enum.sort()
+        ranges = line_ranges(numbers)
+        bytes = Enum.reduce(file.rows, 0, fn {_, line}, total -> total + byte_size(line) end)
+
+        complete? =
+          numbers != [] and hd(numbers) == 1 and bytes == file.size and
+            Enum.max(numbers) == map_size(file.rows) and length(numbers) == map_size(file.rows)
+
+        {path, complete?, ranges}
+      end)
+
+    %{
+      fully_read: for({path, true, ranges} <- rows, do: %{path: path, lines: List.first(ranges)}),
+      partially_read:
+        for(
+          {path, false, ranges} <- rows,
+          ranges != [],
+          do: %{path: path, lines: Enum.join(ranges, ",")}
+        ),
+      observed_lines: Enum.count(facts, &(&1.kind == :observed_source))
+    }
+  end
+
+  defp line_ranges([]), do: []
+
+  defp line_ranges(numbers) do
+    {ranges, first, last} =
+      Enum.reduce(tl(numbers), {[], hd(numbers), hd(numbers)}, fn n, {ranges, first, last} ->
+        if n == last + 1,
+          do: {ranges, first, n},
+          else: {[format_range(first, last) | ranges], n, n}
+      end)
+
+    Enum.reverse([format_range(first, last) | ranges])
+  end
+
+  defp format_range(first, last) when first == last, do: Integer.to_string(first)
+  defp format_range(first, last), do: "#{first}-#{last}"
 end

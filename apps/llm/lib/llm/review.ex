@@ -31,10 +31,20 @@ defmodule Llm.Review do
   # Number markers are formatting, not objectives. Accept inline and multiline
   # numbered lists while leaving decimal numbers inside prose untouched.
   defp split_numbered(text) do
-    Regex.split(~r/(?:^|\s)(?:\d{1,2}[.)])\s+(?=[[:alpha:]])/m, String.trim(text),
-      include_captures: false,
-      trim: true
-    )
+    text = String.trim(text)
+
+    clauses =
+      Regex.split(~r/(?:^|\s)(?:\d{1,2}[.)])\s+(?=[[:alpha:]])/m, text,
+        include_captures: false,
+        trim: true
+      )
+
+    # Once a numbered objective list starts, the introductory prose is not
+    # itself an objective. Keep the entire list before applying any cap.
+    if Regex.match?(~r/(?:^|\s)\d{1,2}[.)]\s+[[:alpha:]]/m, text) and
+         not Regex.match?(~r/^\s*\d{1,2}[.)]\s+[[:alpha:]]/m, text),
+       do: Enum.drop(clauses, 1),
+       else: clauses
   end
 
   # Cache only inside one tool batch. A later request always goes through

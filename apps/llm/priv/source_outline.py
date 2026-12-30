@@ -64,7 +64,9 @@ def outline(language, source):
     symbols = [{'line': line, 'kind': kind, 'name': name}
                for line, kind, name in nodes if re.fullmatch(r'[\w.$:@]{1,96}', name)]
     symbols.sort(key=lambda symbol: (symbol['kind'] == 'call', symbol['line']))
-    return {'parser': parser, 'symbols': symbols[:80]}
+    return {'parser': parser, 'symbols': symbols[:80],
+            'symbols_extracted': len(symbols),
+            'symbols_rejected': max(0, len(symbols) - 80)}
 
 
 if __name__ == '__main__':
@@ -76,6 +78,13 @@ if __name__ == '__main__':
         if len(data) != size:
             raise ValueError
         result = outline(sys.argv[1], data)
-    except (ImportError, KeyError, SyntaxError, ValueError, TypeError, AttributeError, RecursionError):
-        result = {'parser': 'lexical', 'symbols': []}
+    except ImportError as error:
+        result = {'parser': 'lexical', 'parser_available': False,
+                  'fallback_reason': 'missing_parser_dependency:' + type(error).__name__, 'symbols': []}
+    except KeyError as error:
+        result = {'parser': 'lexical', 'parser_available': False,
+                  'fallback_reason': 'unsupported_language:' + str(error), 'symbols': []}
+    except (SyntaxError, ValueError, TypeError, AttributeError, RecursionError) as error:
+        result = {'parser': 'lexical', 'parser_available': False,
+                  'fallback_reason': 'parser_failed:' + type(error).__name__, 'symbols': []}
     print(json.dumps(result))

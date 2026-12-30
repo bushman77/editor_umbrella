@@ -52,7 +52,6 @@ defmodule Llm.Investigation do
         memory = open_memory(opts, tools, question)
         v6 = not is_nil(memory) and (local_enabled?() or System.get_env("VENICE_V6") == "1")
         plan = plan(question)
-        plan = if v6, do: Review.objectives(plan), else: plan
 
         state = %{
           sources: [],
@@ -170,13 +169,19 @@ defmodule Llm.Investigation do
   defp name(tool), do: get_in(tool, [:function, :name]) || get_in(tool, ["function", "name"])
 
   defp plan(question) do
-    fallback =
-      question
-      |> String.split(~r/[;\n]+|(?<=[.!?])\s+/u, trim: true)
-      |> Enum.map(&String.trim/1)
-      |> Enum.reject(&(&1 == "" or Regex.match?(~r/^(cite|format|respond|answer in)\b/i, &1)))
-      |> Enum.take(8)
-      |> Enum.map(&String.slice(&1, 0, 300))
+    # Parse numbered objectives from the intact prompt before any sentence
+    # splitting or bounding. The old order discarded the numbered list tail.
+    clauses =
+      if Regex.match?(~r/(?:^|\s)\d{1,2}[.)]\s+[[:alpha:]]/m, question) do
+        [question]
+      else
+        question
+        |> String.split(~r/[;\n]+|(?<=[.!?])\s+/u, trim: true)
+        |> Enum.map(&String.trim/1)
+        |> Enum.reject(&(&1 == "" or Regex.match?(~r/^(cite|format|respond|answer in)\b/i, &1)))
+      end
+
+    fallback = Review.objectives(clauses) |> Enum.map(&String.slice(&1, 0, 300))
 
     fallback = if fallback == [], do: [String.slice(question, 0, 300)], else: fallback
 
@@ -188,7 +193,7 @@ defmodule Llm.Investigation do
         case local_plan(question, port) do
           {:ok, steps} ->
             Logger.info("Using local Bonsai planning suggestions")
-            steps
+            Review.objectives(steps)
 
           _ ->
             Logger.warning("Local planning unavailable, using question clauses")
@@ -261,7 +266,15 @@ defmodule Llm.Investigation do
           |> Map.put(:local_source_lines, grouped)
           |> Map.put(:objective_locations, Llm.ReviewIntegrity.leads(s))
           |> Map.put(:objective_source_matches, Map.get(s, :objective_evidence, %{}))
-          |> Map.put(:retrieval_stats, Map.get(s, :discovery, %{}))
+          |> Map.put(:objective_parser_leads, parser_leads(s.evidence))
+          |> Map.put(
+            :retrieval_stats,
+            Map.put(
+              Map.get(s, :discovery, %{}),
+              :retained_lines,
+              length(get_in(s, [:retention, :selected]) || [])
+            )
+          )
         else
           context
         end
@@ -656,7 +669,12 @@ defmodule Llm.Investigation do
             ""
           end
 
-        {:ok, warning <> audited <> caution <> Evidence.report(Map.get(s, :evidence))}
+        {:ok,
+         warning <>
+           audited <>
+           caution <>
+           Evidence.report(Map.get(s, :evidence)) <>
+           retrieval_report(Map.get(s, :discovery, %{})) <> objective_receipts(s)}
 
       ledger ->
         audit_v3(result, ledger)
@@ -664,6 +682,67 @@ defmodule Llm.Investigation do
   end
 
   def audit(result, _opts), do: result
+
+  defp retrieval_report(stats) when map_size(stats) == 0, do: ""
+
+  defp retrieval_report(stats) do
+    """
+
+    ### Retrieval telemetry
+
+    Embedding provider/model: #{stats[:embedding_provider] || "unconfigured"} / #{stats[:embedding_model] || "unconfigured"}.
+    Embedding server available: #{stats[:embedding_server_available] || false}. Semantic retrieval queries: #{stats[:semantic_queries] || 0}.
+    Embeddings contributed to retrieval: #{(stats[:semantic_chunks_selected] || 0) > 0}.
+    Vector candidates: #{stats[:vector_candidates] || 0}; selected semantic chunks: #{stats[:semantic_chunks_selected] || 0}.
+    Keyword candidates: #{stats[:keyword_candidates] || 0}; structural candidates: #{stats[:structural_candidates] || 0}.
+    Embedding cache hits/misses: #{stats[:embedding_cache_hits] || 0}/#{stats[:embedding_cache_misses] || 0}.
+    Evidence tokens/context budget: #{stats[:evidence_tokens] || 0}/#{stats[:context_budget] || 0}; retrieval duration: #{stats[:retrieval_duration_ms] || 0} ms.
+    Retained source lines: #{stats[:retained_lines] || 0}.
+    Fallback reasons: #{inspect(stats[:fallback_reasons] || [])}.
+    """
+  end
+
+  defp objective_receipts(%{plan: plan} = s) do
+    associations = Map.get(s, :objective_evidence, %{})
+    parser_associations = parser_leads(Map.get(s, :evidence))
+
+    rows =
+      Enum.with_index(plan, 1)
+      |> Enum.map_join("\n", fn {_objective, id} ->
+        locations = Enum.map(Map.get(associations, id, []), &"`#{&1.path}:#{&1.line}`")
+
+        parsed =
+          Enum.map(
+            Map.get(parser_associations, id, []),
+            &"`#{&1.path}:#{&1.line}` #{&1.kind} #{&1.label}"
+          )
+
+        checked = Map.get(s.checked, id)
+
+        suffix =
+          if checked,
+            do: "; checked quote `#{checked["path"]}:#{checked["line"]}`",
+            else: "; no checked quote"
+
+        "- Objective #{id}: observed lines: #{if locations == [], do: "none", else: Enum.join(locations, ", ")}; " <>
+          "parser-backed structural leads: #{if parsed == [], do: "none", else: Enum.join(parsed, ", ")}#{suffix}"
+      end)
+
+    "\n\n### Objective evidence\n\n#{rows}\n"
+  end
+
+  defp objective_receipts(_), do: ""
+
+  defp parser_leads(nil), do: %{}
+
+  defp parser_leads(evidence) do
+    evidence
+    |> Evidence.summary()
+    |> Map.get(:objectives, [])
+    |> Map.new(fn objective ->
+      {objective.id, Enum.filter(objective.leads, &(&1.status == :verified))}
+    end)
+  end
 
   defp audit_v3({:ok, answer} = result, s) do
     if s do

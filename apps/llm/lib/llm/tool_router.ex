@@ -2076,7 +2076,13 @@ defmodule Llm.ToolRouter do
     language = Llm.SourceTypes.language(page.path)
     interpreter = System.get_env("LLM_PARSER_PYTHON", "/usr/bin/python3")
     helper = Application.app_dir(:llm, "priv/source_outline.py")
-    fallback = %{parser: "lexical", symbols: []}
+
+    fallback = %{
+      parser: "lexical",
+      parser_available: false,
+      fallback_reason: "parser_unavailable_or_not_configured",
+      symbols: []
+    }
 
     if language != "elixir" and Path.type(interpreter) == :absolute and
          File.regular?(helper) and File.regular?(interpreter) do
@@ -2095,11 +2101,21 @@ defmodule Llm.ToolRouter do
         Port.command(port, page.content)
 
         with {:ok, json} <- outline_output(port, ""),
-             {:ok, %{"parser" => parser, "symbols" => symbols}} when is_list(symbols) <-
+             {:ok, %{"parser" => parser, "symbols" => symbols} = parsed} when is_list(symbols) <-
                Jason.decode(json) do
-          %{parser: parser, symbols: Enum.take(symbols, 80)}
+          limited = Enum.take(symbols, 80)
+
+          %{
+            parser: parser,
+            parser_available: parser != "lexical",
+            fallback_reason: parsed["fallback_reason"],
+            symbols: limited,
+            symbols_extracted: parsed["symbols_extracted"] || length(symbols),
+            symbols_rejected:
+              parsed["symbols_rejected"] || max(length(symbols) - length(limited), 0)
+          }
         else
-          _ -> fallback
+          _ -> Map.put(fallback, :fallback_reason, "parser_process_failed_or_invalid_output")
         end
       after
         if Port.info(port), do: Port.close(port)
@@ -2108,10 +2124,22 @@ defmodule Llm.ToolRouter do
       fallback
     end
   rescue
-    _ -> %{parser: "lexical", symbols: []}
+    _ ->
+      %{
+        parser: "lexical",
+        parser_available: false,
+        fallback_reason: "parser_exception",
+        symbols: []
+      }
   end
 
-  defp parsed_outline(_), do: %{parser: "lexical", symbols: []}
+  defp parsed_outline(_),
+    do: %{
+      parser: "lexical",
+      parser_available: false,
+      fallback_reason: "source_not_complete",
+      symbols: []
+    }
 
   defp outline_output(port, acc) do
     receive do

@@ -118,6 +118,8 @@ defmodule Llm.EvidenceTest do
 
     e = Evidence.ingest(e, "editor_source_outline", outline)
     assert Enum.any?(Map.values(e.facts), &(&1.kind == :syntax_symbol and &1.status == :verified))
+    assert Evidence.summary(e).parsers["PreviewMeshExporter.cs"].accepted == 1
+    assert Evidence.summary(e).parsers["PreviewMeshExporter.cs"].rejected == 0
 
     assert Enum.any?(
              Map.values(e.facts),
@@ -137,6 +139,12 @@ defmodule Llm.EvidenceTest do
 
     e = Evidence.ingest(e, "editor_hybrid_search", search)
     assert Evidence.summary(e).semantic_candidates == 1
+
+    assert Evidence.summary(e).coverage.fully_read == [
+             %{path: "PreviewMeshExporter.cs", lines: "1-3"}
+           ]
+
+    assert Evidence.summary(e).coverage.partially_read == []
   end
 
   test "malformed files and clipped lines never become verified" do
