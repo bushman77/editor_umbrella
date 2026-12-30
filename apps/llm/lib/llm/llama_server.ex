@@ -323,12 +323,11 @@ defmodule Llm.LlamaServer do
 
       true ->
         port =
-          Port.open({:spawn_executable, executable}, [
+          Llm.LlamaProcess.open(executable, server_args(), [
             :binary,
             :exit_status,
             :use_stdio,
             :stderr_to_stdout,
-            args: server_args(),
             env: server_env(executable),
             cd: llama_dir()
           ])
