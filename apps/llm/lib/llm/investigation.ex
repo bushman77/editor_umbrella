@@ -642,7 +642,7 @@ defmodule Llm.Investigation do
           if s[:v6] == true and Enum.any?(opts[:tools] || [], &(name(&1) == "editor_read_file")),
             do: memory.root
 
-        {:ok, audited} = audit_ranges(answer, s.lines, root)
+        {:ok, audited} = audit_ranges(answer, s.lines, root, Map.get(s, :evidence))
 
         s =
           if s[:preflight] do
@@ -776,8 +776,9 @@ defmodule Llm.Investigation do
     end
   end
 
-  defp audit_ranges(answer, lines, root) do
-    paths = lines |> Map.keys() |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
+  defp audit_ranges(answer, lines, root, evidence) do
+    observed_paths = if is_map(evidence), do: Map.keys(evidence.files), else: []
+    paths = (Enum.map(Map.keys(lines), &elem(&1, 0)) ++ observed_paths) |> Enum.uniq()
     refs = Llm.ReviewCitations.scan(answer)
 
     results =
@@ -804,7 +805,11 @@ defmodule Llm.Investigation do
               :invalid_range
 
             [file] ->
-              if Enum.all?(a..b, &Map.has_key?(lines, {file, &1})), do: :covered, else: :unread
+              cond do
+                Enum.all?(a..b, &Map.has_key?(lines, {file, &1})) -> :covered
+                observed_range?(evidence, file, a, b) -> :observed_unretained
+                true -> :unread
+              end
 
             _ ->
               :ambiguous
@@ -850,12 +855,21 @@ defmodule Llm.Investigation do
         true ->
           unique = results |> Enum.reject(&(elem(&1, 0) == :covered)) |> Enum.uniq() |> length()
 
-          "\n\nCitation check: #{missing} uncovered mentions (#{unique} distinct, showing up to 12). " <>
+          "\n\nCitation check: #{missing} uncovered mentions (#{unique} distinct, showing up to 12; some may be observed but not retained as checked lines). " <>
             issues
       end
 
     {:ok, answer <> status <> note}
   end
+
+  defp observed_range?(evidence, path, first, last) when is_map(evidence) do
+    case get_in(evidence.files, [path, :rows]) do
+      rows when is_map(rows) -> Enum.all?(first..last, &Map.has_key?(rows, &1))
+      _ -> false
+    end
+  end
+
+  defp observed_range?(_, _, _, _), do: false
 
   @spec stop(map()) :: atom() | nil
   def stop(s) do

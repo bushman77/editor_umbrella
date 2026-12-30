@@ -102,6 +102,31 @@ defmodule Llm.InvestigationTest do
     assert answer =~ "other.ex:77"
   end
 
+  test "citation audit separates observed source lines from lines retained for checking" do
+    content = "first source line\nsecond source line\n"
+
+    evidence =
+      SymbrellaCore.Evidence.new(["Review the source"])
+      |> SymbrellaCore.Evidence.ingest("editor_read_file", %{
+        "path" => "source.cs",
+        "start_line" => 1,
+        "content" => content,
+        "byte_size" => byte_size(content)
+      })
+
+    ledger = %{
+      memory: %{items: []},
+      lines: %{},
+      evidence: evidence,
+      plan: ["Review the source"],
+      checked: %{}
+    }
+
+    assert {:ok, answer} = Investigation.audit({:ok, "source.cs:2"}, ledger: ledger)
+    assert answer =~ "source.cs:2 (observed_unretained)"
+    refute answer =~ "source.cs:2 (unread)"
+  end
+
   test "ordinary loops keep the original options and tool execution" do
     assert Investigation.start(tools: []) == [tools: []]
     assert Investigation.execute(%{name: "test"}, [], fn _ -> :ok end) == :ok
