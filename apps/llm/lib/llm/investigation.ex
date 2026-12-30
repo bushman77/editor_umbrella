@@ -62,7 +62,8 @@ defmodule Llm.Investigation do
           checked: %{},
           stale: 0,
           recent: [],
-          overlaps: 0
+          overlaps: 0,
+          preflight: []
         }
 
         evidence =
@@ -455,6 +456,14 @@ defmodule Llm.Investigation do
         next
       end
 
+    next = %{
+      next
+      | preflight:
+          Map.get(next, :preflight, [])
+          |> Enum.uniq_by(fn [p, n, _] -> {p, n} end)
+          |> Enum.take(500)
+    }
+
     unchanged = before == {map_size(next.checked), MapSet.size(next.seen)}
     stale = if unchanged, do: s.stale + 1, else: 0
 
@@ -586,7 +595,8 @@ defmodule Llm.Investigation do
             | lines: Map.put(acc.lines, key, hash),
               checked: checked,
               memory: SourceMemory.admit(acc.memory, path, n, value),
-              seen: MapSet.put(acc.seen, {key, hash})
+              seen: MapSet.put(acc.seen, {key, hash}),
+              preflight: [[path, n, value] | acc.preflight]
           }
 
           if String.starts_with?(value, ["def", "test ", "describe ", "case ", "with "]) do

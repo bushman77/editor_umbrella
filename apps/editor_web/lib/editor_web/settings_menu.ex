@@ -59,6 +59,15 @@ defmodule EditorWeb.SettingsMenu do
   def index_root(nil), do: nil
   def index_root(cwd), do: Editor.ProjectRoot.find(cwd) || cwd
 
+  @spec venice_profile?(String.t() | nil) :: boolean()
+  def venice_profile?(profile_name) when is_binary(profile_name) do
+    case Llm.Profiles.fetch(profile_name) do
+      {:ok, %{backend: :venice}} -> true
+      _ -> false
+    end
+  end
+
+  def venice_profile?(_), do: false
   @doc "Reads the current index state for `cwd`'s project."
   @spec refresh_index(Phoenix.LiveView.Socket.t(), String.t() | nil) ::
           Phoenix.LiveView.Socket.t()
@@ -222,7 +231,8 @@ defmodule EditorWeb.SettingsMenu do
     params = %{
       "profile" => settings.profile || "",
       "temperature" => if(settings.temperature, do: to_string(settings.temperature), else: ""),
-      "max_tool_rounds" => to_string(settings.max_tool_rounds)
+      "max_tool_rounds" => to_string(settings.max_tool_rounds),
+      "venice_api_key" => settings[:venice_api_key] || ""
     }
 
     assign(socket, :settings_form, form(params, %{}))
@@ -233,8 +243,14 @@ defmodule EditorWeb.SettingsMenu do
     do: assign(socket, :settings_form, form(params, errors))
 
   @spec refresh_status(Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
-  def refresh_status(socket),
-    do: assign(socket, :llm_status, fetch_status(socket.assigns.llm_provider))
+  def refresh_status(socket) do
+    backend = Llm.backend()
+    status = Llm.status()
+
+    socket
+    |> assign(:llm_backend, backend)
+    |> assign(:llm_status, status)
+  end
 
   @doc "Restarts llama-server off the LiveView process; result arrives in handle_async."
   @spec restart(Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
@@ -355,7 +371,11 @@ defmodule EditorWeb.SettingsMenu do
 
   def status_view(%{backend: :venice, reason: reason}) do
     detail =
-      if reason == :missing_venice_api_key, do: "Set VENICE_API_KEY", else: "Set VENICE_MODEL"
+      case reason do
+        :missing_venice_api_key -> "Enter Venice API key in Settings"
+        :missing_venice_model -> "Select a Venice model profile in Settings"
+        _ -> "Check Venice configuration"
+      end
 
     %{label: "Unavailable", tone: :warning, detail: detail}
   end
@@ -486,7 +506,7 @@ defmodule EditorWeb.SettingsMenu do
           </p>
         </section>
 
-        <section :if={@provider != :venice} id="model-settings" class="mb-4">
+        <section id="model-settings" class="mb-4">
           <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/60">
             Model
           </h3>
@@ -505,9 +525,19 @@ defmodule EditorWeb.SettingsMenu do
               LLM_PROFILE={@env_profile} is set, so it wins the next time the editor starts.
             </p>
             <p class="-mt-1 mb-2 text-xs text-base-content/60">
-              Changing the profile restarts llama-server and loads that model.
+              {if venice_profile?(@form[:profile].value),
+                do: "Venice model · API key required below.",
+                else: "Changing the profile restarts llama-server and loads that model."}
             </p>
             <.input
+              :if={venice_profile?(@form[:profile].value)}
+              field={@form[:venice_api_key]}
+              type="password"
+              label="Venice API Key"
+              placeholder="Enter your Venice API key"
+            />
+            <.input
+              :if={!venice_profile?(@form[:profile].value)}
               field={@form[:temperature]}
               type="number"
               label="Temperature"

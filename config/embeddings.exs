@@ -27,6 +27,7 @@ import Config
 # off the GPU so it never competes with the chat model for VRAM.
 # -----------------------------------------------------------------------------
 
+# config/embeddings.exs
 config :llm, :embeddings,
   enabled: System.get_env("LLM_EMBEDDINGS", "1") in ["1", "true"],
   start_server: System.get_env("LLM_EMBEDDINGS_START_SERVER", "1") in ["1", "true"],
@@ -45,6 +46,7 @@ config :llm, :embeddings,
   threads: String.to_integer(System.get_env("LLM_EMBEDDING_THREADS", "4")),
   gpu_layers: String.to_integer(System.get_env("LLM_EMBEDDING_GPU_LAYERS", "0")),
   context_size: String.to_integer(System.get_env("LLM_EMBEDDING_CONTEXT_SIZE", "2048")),
+  ubatch: String.to_integer(System.get_env("LLM_EMBEDDING_UBATCH", "2048")),
   pooling: System.get_env("LLM_EMBEDDING_POOLING", "mean"),
   extra_args: [],
   concurrency: String.to_integer(System.get_env("LLM_EMBEDDING_CONCURRENCY", "2")),

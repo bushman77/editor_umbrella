@@ -222,6 +222,10 @@ defmodule Llm.LlamaServer do
     {:reply, :ok, %{state | in_flight: in_flight + 1}}
   end
 
+  def handle_call(:stop_process, _from, state) do
+    {:reply, :ok, stop_owned(state)}
+  end
+
   def handle_call(:release_after_request, _from, state) do
     {:reply, :ok, handle_release(state)}
   end
@@ -418,6 +422,18 @@ defmodule Llm.LlamaServer do
       true ->
         Process.sleep(250)
         wait_until_stopped(deadline_ms)
+    end
+  end
+
+  @doc """
+  Stops the llama-server OS process but keeps the GenServer alive, so a later
+  restart can start a new one without re-adding the child to the supervisor.
+  """
+  @spec stop_process() :: :ok
+  def stop_process do
+    case GenServer.whereis(__MODULE__) do
+      nil -> :ok
+      _pid -> GenServer.call(__MODULE__, :stop_process, :infinity)
     end
   end
 

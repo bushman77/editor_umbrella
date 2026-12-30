@@ -21,7 +21,7 @@ defmodule Editor.ProjectIndex.Indexer do
   alias Editor.ProjectIndex.Run
   alias Editor.Repo
 
-  @default_file_timeout 30_000
+  @default_file_timeout 15_000
   @progress_every 25
 
   @type opts :: [

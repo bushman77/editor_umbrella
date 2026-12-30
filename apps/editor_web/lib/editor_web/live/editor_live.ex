@@ -525,8 +525,8 @@ defmodule EditorWeb.EditorLive do
         {:error, reason} ->
           message =
             case reason do
-              :missing_venice_api_key -> "Set VENICE_API_KEY on the server and restart Phoenix."
-              :missing_venice_model -> "Set VENICE_MODEL on the server and restart Phoenix."
+              :missing_venice_api_key -> "Enter a Venice API key in Settings."
+              :missing_venice_model -> "Select a Venice model profile in Settings."
               _ -> "The selected provider is unavailable."
             end
 
@@ -541,13 +541,30 @@ defmodule EditorWeb.EditorLive do
   def handle_event("save_settings", %{"settings" => params}, socket) do
     case Llm.Settings.update(params) do
       {:ok, settings, %{restart_required?: true}} ->
-        {:noreply,
-         socket
-         |> LlmImage.clear()
-         |> LlmImage.refresh()
-         |> SettingsMenu.assign_form(settings)
-         |> put_flash(:info, "Settings saved. Restarting llama-server with #{settings.profile}.")
-         |> SettingsMenu.restart()}
+        if SettingsMenu.venice_profile?(settings.profile) do
+          {:noreply,
+           socket
+           |> LlmImage.clear()
+           |> LlmImage.refresh()
+           |> SettingsMenu.assign_form(settings)
+           |> assign(:llm_provider, :venice)
+           |> SettingsMenu.refresh_status()
+           |> SettingsMenu.restart()
+           |> put_flash(:info, "Settings saved. Switched to Venice · #{settings.profile}.")
+           |> start_async(:stop_llama_server, fn -> Llm.LlamaServer.stop_process() end)}
+        else
+          {:noreply,
+           socket
+           |> LlmImage.clear()
+           |> LlmImage.refresh()
+           |> SettingsMenu.assign_form(settings)
+           |> assign(:llm_provider, :http)
+           |> put_flash(
+             :info,
+             "Settings saved. Restarting llama-server with #{settings.profile}."
+           )
+           |> SettingsMenu.restart()}
+        end
 
       {:ok, settings, _info} ->
         {:noreply,
@@ -648,6 +665,10 @@ defmodule EditorWeb.EditorLive do
       {:error, :not_found} ->
         {:noreply, assign(socket, :project_error, "Project not found.")}
     end
+  end
+
+  def handle_async(:stop_llama_server, _result, socket) do
+    {:noreply, SettingsMenu.refresh_status(socket)}
   end
 
   @impl true

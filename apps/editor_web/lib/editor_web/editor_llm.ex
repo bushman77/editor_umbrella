@@ -289,21 +289,54 @@ defmodule EditorWeb.EditorLlm do
 
   def prompt_stats_label(_context), do: nil
 
+  @code_block_regex ~r/```([a-zA-Z0-9_+-]*)[^\n]*\n(.*?)```/s
+
   @spec response_segments(String.t() | nil) :: [response_segment()]
   def response_segments(nil), do: []
 
   def response_segments(response) when is_binary(response) do
-    response
-    |> String.split("\n", trim: false)
-    |> parse_response([], [], nil)
-    |> Enum.reverse()
-    |> Enum.reject(fn
-      {:text, text} -> String.trim(text) == ""
-      {:code, _language, code} -> String.trim(code) == ""
-    end)
+    matches = Regex.scan(@code_block_regex, response, return: :index)
+    extract_segments(response, matches, 0, [])
   end
 
   def response_segments(_response), do: []
+
+  defp extract_segments(response, [], offset, segments) do
+    text = binary_part(response, offset, byte_size(response) - offset)
+    segments = maybe_add_text_segment(segments, text)
+    Enum.reverse(segments)
+  end
+
+  defp extract_segments(response, [match | rest], offset, segments) do
+    [{start, len} | _captured] = match
+    text = binary_part(response, offset, start - offset)
+    code_block = binary_part(response, start, len)
+
+    [_, language, code] = Regex.run(@code_block_regex, code_block)
+
+    new_segments =
+      segments
+      |> maybe_add_text_segment(text)
+      |> add_code_segment(language, String.trim_trailing(code))
+
+    extract_segments(response, rest, start + len, new_segments)
+  end
+
+  defp maybe_add_text_segment(segments, text) do
+    if String.trim(text) == "" do
+      segments
+    else
+      [{:text, text} | segments]
+    end
+  end
+
+  defp add_code_segment(segments, language, code) do
+    if String.trim(code) == "" do
+      segments
+    else
+      [{:code, language, code} | segments]
+    end
+  end
 
   @spec related_files(map()) :: [String.t()]
   def related_files(%{

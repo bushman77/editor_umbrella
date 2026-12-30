@@ -45,7 +45,7 @@ defmodule Llm.StructuralChunks do
   defp python_units(lines) do
     for number <- 1..tuple_size(lines),
         line = elem(lines, number - 1),
-        [_, name] <- Regex.run(~r/^\s*(?:async\s+)?(?:def|class)\s+([A-Za-z_]\w*)/, line),
+        [_, name] <- Regex.run(~r/^\s*(?:async\s+)?(?:def|class)\s+([A-Za-z_]\w*)/, line) || [],
         do: python_unit(lines, number, name)
   end
 
@@ -72,8 +72,7 @@ defmodule Llm.StructuralChunks do
   defp brace_units(lines, language) do
     for number <- 1..tuple_size(lines),
         line = elem(lines, number - 1),
-        declaration_match = declaration(line, language),
-        [_, name] <- [declaration_match || []],
+        [_, name] <- declaration(line, language) || [],
         name not in ~w(if for foreach while switch catch using lock return throw),
         do: %{start: number, stop: brace_end(lines, number), module: nil, symbol: name}
   end

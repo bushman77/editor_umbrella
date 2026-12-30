@@ -306,6 +306,8 @@ defmodule Llm.EmbeddingsServer do
     end
   end
 
+  # apps/llm/lib/llm/embeddings_server.ex
+
   @doc false
   @spec server_args() :: [String.t()]
   def server_args do
@@ -317,6 +319,7 @@ defmodule Llm.EmbeddingsServer do
       {"-ngl", gpu_layers()},
       {"-t", threads()},
       {"-c", context_size()},
+      {"-ub", ubatch()},
       {"--host", host()},
       {"--port", port()}
     ]
@@ -381,6 +384,14 @@ defmodule Llm.EmbeddingsServer do
 
   defp context_size do
     config(:context_size, @default_context_size)
+  end
+
+  defp context_size do
+    config(:context_size, @default_context_size)
+  end
+
+  defp ubatch do
+    config(:ubatch, context_size())
   end
 
   defp extra_args do

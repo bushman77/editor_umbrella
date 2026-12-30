@@ -61,7 +61,14 @@ defmodule Llm.Embeddings.LlamaCpp do
       {:ok, %Req.Response{status: status, body: response}} when status in 200..299 ->
         {:ok, response}
 
-      {:ok, %Req.Response{status: status}} when status in [408, 429, 500, 502, 503, 504] ->
+      {:ok, %Req.Response{status: 500, body: error_body}} ->
+        if batch_size_error?(error_body) do
+          {:error, {:batch_size_exceeded, error_body}}
+        else
+          retry(body, opts, attempts, {:http_status, 500})
+        end
+
+      {:ok, %Req.Response{status: status}} when status in [408, 429, 502, 503, 504] ->
         retry(body, opts, attempts, {:http_status, status})
 
       {:ok, %Req.Response{status: status}} ->
@@ -72,6 +79,16 @@ defmodule Llm.Embeddings.LlamaCpp do
     end
   rescue
     exception -> retry(body, opts, attempts, {:request_failed, exception.__struct__})
+  end
+
+  defp batch_size_error?(body) do
+    case body do
+      %{"error" => %{"message" => message}} when is_binary(message) ->
+        String.contains?(message, "too large to process")
+
+      _ ->
+        false
+    end
   end
 
   defp retry(body, opts, attempts, reason) do

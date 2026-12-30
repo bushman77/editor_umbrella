@@ -13,4 +13,4 @@ export VENICE_FINAL_MAX_OUTPUT=16384
 export VENICE_RECOVER_LENGTH=1
 export VENICE_V6=1
 export VENICE_V7=1
-exec mix phx.server
+exec python3 -I scripts/editor_launcher.py

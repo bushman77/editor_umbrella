@@ -24,13 +24,20 @@ defmodule Llm.Settings do
   @type t :: %{
           profile: String.t() | nil,
           temperature: float() | nil,
-          max_tool_rounds: pos_integer()
+          max_tool_rounds: pos_integer(),
+          venice_api_key: String.t() | nil
         }
 
   @type errors :: %{optional(atom()) => String.t()}
 
   @spec defaults() :: t()
-  def defaults, do: %{profile: nil, temperature: nil, max_tool_rounds: @default_max_tool_rounds}
+  def defaults,
+    do: %{
+      profile: nil,
+      temperature: nil,
+      max_tool_rounds: @default_max_tool_rounds,
+      venice_api_key: nil
+    }
 
   @spec max_tool_rounds_range() :: Range.t()
   def max_tool_rounds_range, do: @max_tool_rounds_range
@@ -45,7 +52,8 @@ defmodule Llm.Settings do
     %{
       profile: Llm.Profiles.current(),
       temperature: Application.get_env(:llm, :temperature),
-      max_tool_rounds: max_tool_rounds()
+      max_tool_rounds: max_tool_rounds(),
+      venice_api_key: Application.get_env(:llm, :venice_api_key)
     }
   end
 
@@ -60,6 +68,7 @@ defmodule Llm.Settings do
       |> cast_field(:profile, param(params, :profile), &cast_profile/1)
       |> cast_field(:temperature, param(params, :temperature), &cast_temperature/1)
       |> cast_field(:max_tool_rounds, param(params, :max_tool_rounds), &cast_rounds/1)
+      |> cast_field(:venice_api_key, param(params, :venice_api_key), &cast_venice_api_key/1)
 
     if errors == %{}, do: {:ok, settings}, else: {:error, errors}
   end
@@ -110,7 +119,11 @@ defmodule Llm.Settings do
       temperature -> Application.put_env(:llm, :temperature, temperature)
     end
 
-    # Preserve explicit UI updates and the existing LLM_MAX_TOOL_ROUNDS override.
+    case settings.venice_api_key do
+      nil -> Application.delete_env(:llm, :venice_api_key)
+      key -> Application.put_env(:llm, :venice_api_key, key)
+    end
+
     settings =
       if boot? and Llm.backend() == :venice do
         %{settings | max_tool_rounds: 24}
@@ -167,6 +180,13 @@ defmodule Llm.Settings do
     case caster.(raw) do
       {:ok, value} -> {Map.put(settings, key, value), errors}
       {:error, message} -> {settings, Map.put(errors, key, message)}
+    end
+  end
+
+  defp cast_venice_api_key(raw) do
+    case blank_to_nil(raw) do
+      nil -> {:ok, nil}
+      key -> {:ok, String.trim(key)}
     end
   end
 
