@@ -674,15 +674,19 @@ defmodule Llm.ContextPack.Builder do
       [
         Prompts.system_message("""
         Elixir and Phoenix implementation guidance:
+        - Before saying code is called, check basic control flow. Code after a returned `{:noreply, ...}` or `{:reply, ...}` tuple in the same branch is unreachable.
+        - Do not add or call new notification APIs such as `notify_user_login/2` unless the user explicitly asks for that API name or the snippets already define it.
         - Do not answer PubSub/event wiring questions by adding a standalone helper that nothing calls. Identify the existing event producer and the existing subscriber/consumer. If either side is missing from snippets, say which side is missing and do not provide a fake patch.
-        - For join notifications, put the change at the observed join/presence/event boundary or an existing PubSub subscriber callback, not in an unrelated module.
-        - Keep application business logic out of modules that `use Phoenix.Presence` unless snippets show that behavior belongs there.
-        - Do not suggest changing a module's role unless the snippets show it already owns that responsibility.
+        - For join notifications, the change must be located at the observed join/presence/event boundary or at an existing PubSub subscriber callback. Do not put the change in an unrelated module just because that module can broadcast messages.
+        - Do not put application business logic inside modules that `use Phoenix.Presence`; those modules should remain Presence boundaries unless snippets clearly show custom behavior already belongs there.
+        - Do not suggest changing a module's role unless the provided snippets show that module already owns that responsibility.
         - For Phoenix Presence join notifications, prefer existing PubSub subscribers and existing `%{event: "presence_diff"}` handlers shown in snippets.
-        - Do not override framework callback wrappers such as `Phoenix.Presence.track/4`; prefer visible application event boundaries.
-        - Do not add a sibling OTP application module as a child in another application's supervisor unless snippets show a valid child spec and the user asks for that change.
-        - Do not call callback functions such as `handle_info/2` directly from LiveViews or channels. Use visible public APIs, GenServer calls/casts, messages, or PubSub boundaries.
-        - Do not start a code block with `defmodule` unless the user explicitly asks for a brand-new module.
+        - Do not override framework/library callback wrappers such as `Phoenix.Presence.track/4`; prefer existing application event boundaries such as LiveView events, PubSub subscriptions, or existing GenServer callbacks shown in snippets.
+        - Do not suggest adding a sibling OTP application module, such as `SomeApp` or `SomeApp.Application`, as a child in another application's supervisor unless snippets show a valid child spec and the user is asking for that supervision change.
+        - Do not call callback functions such as `handle_info/2` directly from LiveViews, channels, or other modules. Use public APIs, `GenServer.call/2`, `GenServer.cast/2`, `send/2`, or PubSub messages according to the boundaries shown in snippets.
+        - Never regenerate or copy an entire existing module from snippets.
+        - Do not include unchanged existing functions in code blocks.
+        - Do not start a code block with `defmodule` unless the user explicitly asks to create a brand-new module. A response that wraps a change in the existing module is invalid.
         """)
       ]
     else
