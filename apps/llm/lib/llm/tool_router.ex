@@ -540,6 +540,30 @@ defmodule Llm.ToolRouter do
       %{
         type: "function",
         function: %{
+          name: "editor_search_source_symbols",
+          description:
+            "Searches Python and Tree-sitter-supported source files for a definition, call, or import by exact name. Returns scoped line-range candidates; read the source to verify. Use kind=call for possible callers.",
+          parameters: %{
+            type: "object",
+            properties: %{
+              root: %{type: "string", description: "Absolute workspace root directory."},
+              name: %{type: "string", description: "Exact symbol or call name, such as parse or Analyzer.parse."},
+              path: %{type: "string", description: "Optional directory under the workspace root to narrow the search."},
+              kind: %{
+                type: "string",
+                enum: ["definition", "call", "import", "all"],
+                description: "Candidate kind. Defaults to definition."
+              },
+              max_files: %{type: "integer", minimum: 1, description: "Maximum files to inspect. Defaults to 500."},
+              max_results: %{type: "integer", minimum: 1, description: "Maximum candidates to return. Defaults to 80."}
+            },
+            required: ["root", "name"]
+          }
+        }
+      },
+      %{
+        type: "function",
+        function: %{
           name: "editor_list_files",
           description:
             "List files in a workspace directory. Resume with start_entry set to next_entry.",
