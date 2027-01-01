@@ -525,7 +525,7 @@ defmodule Llm.ToolRouter do
         function: %{
           name: "editor_source_outline",
           description:
-            "List declarations and available syntax symbols, imports and calls for a source file. Verify with editor_read_file before citing.",
+            "List declarations, imports and calls with enclosing scopes and declaration line ranges for a source file. Verify with editor_read_file before citing.",
           parameters: %{
             type: "object",
             properties: %{
@@ -534,6 +534,30 @@ defmodule Llm.ToolRouter do
               start_line: %{type: "integer", minimum: 1}
             },
             required: ["root", "path"]
+          }
+        }
+      },
+      %{
+        type: "function",
+        function: %{
+          name: "editor_search_source_symbols",
+          description:
+            "Searches Python and Tree-sitter-supported source files for a definition, call, or import by exact name. Returns scoped line-range candidates; read the source to verify. Use kind=call for possible callers.",
+          parameters: %{
+            type: "object",
+            properties: %{
+              root: %{type: "string", description: "Absolute workspace root directory."},
+              name: %{type: "string", description: "Exact symbol or call name, such as parse or Analyzer.parse."},
+              path: %{type: "string", description: "Optional directory under the workspace root to narrow the search."},
+              kind: %{
+                type: "string",
+                enum: ["definition", "call", "import", "all"],
+                description: "Candidate kind. Defaults to definition."
+              },
+              max_files: %{type: "integer", minimum: 1, description: "Maximum files to inspect. Defaults to 500."},
+              max_results: %{type: "integer", minimum: 1, description: "Maximum candidates to return. Defaults to 80."}
+            },
+            required: ["root", "name"]
           }
         }
       },
@@ -1024,6 +1048,30 @@ defmodule Llm.ToolRouter do
 
       error ->
         error
+    end
+  end
+
+  def call("editor_search_source_symbols", args) when is_map(args) do
+    with {:ok, root} <- required_string(args, "root"),
+         {:ok, name} <- required_string(args, "name"),
+         {:ok, kind} <- optional_string(args, "kind", "definition"),
+         :ok <- validate_source_symbol_kind(kind),
+         {:ok, path} <- optional_string(args, "path", "."),
+         {:ok, max_files} <- positive_integer_arg(args, "max_files", 500),
+         {:ok, max_results} <- positive_integer_arg(args, "max_results", 80),
+         {:ok, absolute_root} <- workspace_root(root),
+         {:ok, absolute_path} <- resolve_inside_root(absolute_root, path),
+         {:ok, stat} <- file_stat(absolute_path),
+         :ok <- directory?(stat) do
+      {:ok,
+       source_symbol_search(
+         absolute_root,
+         absolute_path,
+         name,
+         kind,
+         max_files,
+         max_results
+       )}
     end
   end
 
@@ -2072,6 +2120,133 @@ defmodule Llm.ToolRouter do
 
   # Only send bytes that the scoped file reader has already approved. No
   # workspace path or model-supplied program is passed to the parser.
+  @source_outline_languages ~w(python csharp javascript typescript tsx jsx rust go java c cpp ruby bash lua kotlin)
+
+  defp validate_source_symbol_kind(kind) when kind in ["definition", "call", "import", "all"],
+    do: :ok
+
+  defp validate_source_symbol_kind(_kind) do
+    {:error,
+     %{
+       error: "invalid_argument",
+       argument: "kind",
+       allowed: ["definition", "call", "import", "all"]
+     }}
+  end
+
+  defp source_symbol_search(root, scope, name, kind, max_files, max_results) do
+    listing = Llm.ProjectFiles.list(scope)
+
+    source_files =
+      Enum.filter(listing.files, fn entry ->
+        language = Llm.SourceTypes.language(entry.relative)
+        Llm.SourceTypes.code?(entry.relative) and language in @source_outline_languages
+      end)
+
+    listing_truncated? = length(source_files) > max_files
+    files = Enum.take(source_files, max_files)
+
+    needle = name |> String.split(".") |> List.last() |> String.downcase()
+
+    {matches, scanned, parsed, parser_truncated?} =
+      Enum.reduce_while(files, {[], 0, 0, false}, fn entry,
+                                                     {matches, scanned, parsed, truncated?} ->
+        if length(matches) >= max_results do
+          {:halt, {matches, scanned, parsed, true}}
+        else
+          case source_outline_entry(root, entry, needle) do
+            {:ok, outline} ->
+              symbols =
+                outline
+                |> Map.get(:symbols, [])
+                |> Enum.filter(&source_symbol_match?(&1, name, needle, kind))
+                |> Enum.map(fn symbol ->
+                  %{
+                    path: Path.relative_to(entry.path, root),
+                    language: Llm.SourceTypes.language(entry.relative),
+                    parser: outline.parser,
+                    kind: Map.get(symbol, "kind"),
+                    name: Map.get(symbol, "name"),
+                    qualified_name: Map.get(symbol, "qualified_name"),
+                    scope: Map.get(symbol, "scope"),
+                    line: Map.get(symbol, "line"),
+                    end_line: Map.get(symbol, "end_line")
+                  }
+                end)
+
+              next = matches ++ symbols
+              rejected = Map.get(outline, :symbols_rejected, 0) > 0
+
+              if length(next) >= max_results do
+                {:halt, {Enum.take(next, max_results), scanned + 1, parsed + 1, true}}
+              else
+                {:cont, {next, scanned + 1, parsed + 1, truncated? or rejected}}
+              end
+
+            :skip ->
+              {:cont, {matches, scanned + 1, parsed, truncated?}}
+          end
+        end
+      end)
+
+    %{
+      root: root,
+      path: Path.relative_to(scope, root),
+      name: name,
+      kind: kind,
+      files_scanned: scanned,
+      files_parsed: parsed,
+      count: length(matches),
+      truncated: listing_truncated? or parser_truncated?,
+      symbols: matches
+    }
+  end
+
+  defp source_outline_entry(root, entry, needle) do
+    relative = Path.relative_to(entry.path, root)
+
+    with {:ok, absolute} <- resolve_inside_root(root, relative),
+         {:ok, stat} <- file_stat(absolute),
+         :ok <- regular_file?(stat),
+         true <- stat.size <= 48_000,
+         {:ok, content} <- File.read(absolute),
+         true <- String.valid?(content),
+         true <- String.contains?(String.downcase(content), needle) do
+      outline = parsed_outline(%{path: relative, content: content, start_line: 1, truncated: false})
+
+      if Map.get(outline, :parser_available, false) do
+        {:ok, outline}
+      else
+        :skip
+      end
+    else
+      _ -> :skip
+    end
+  end
+
+  defp source_symbol_match?(symbol, name, needle, kind) do
+    symbol_kind = Map.get(symbol, "kind", "")
+    symbol_name = Map.get(symbol, "name", "")
+    qualified_name = Map.get(symbol, "qualified_name", "")
+
+    kind_matches =
+      case kind do
+        "call" -> symbol_kind == "call"
+        "import" -> symbol_kind == "import"
+        "definition" -> symbol_kind not in ["call", "import"]
+        "all" -> true
+      end
+
+    name_matches =
+      if String.contains?(name, ".") do
+        qualified_name == name
+      else
+        String.downcase(symbol_name) == needle
+      end
+
+    kind_matches and name_matches
+  end
+
   defp parsed_outline(%{start_line: 1, truncated: false} = page) do
     language = Llm.SourceTypes.language(page.path)
     interpreter = System.get_env("LLM_PARSER_PYTHON", "/usr/bin/python3")

@@ -6,7 +6,7 @@ The goal of the project is to combine a lightweight file editor, persistent work
 
 ## Working with a mixed-language project
 
-Open the project root and choose **Ask LLM**. Start in **Investigate** or **Plan** for read-only tools. The assistant can inventory languages with `editor_workspace_languages` and inspect a file with `editor_source_outline`. Language recognition, syntax outlines and the Elixir project index provide different levels of detail. A candidate is a lead. Read the source to confirm it.
+Open the project root and choose **Ask LLM**. Start in **Investigate** or **Plan** for read-only tools. The assistant can inventory languages with `editor_workspace_languages` and inspect source with `editor_source_outline`. Python outlines use the standard-library AST; Tree-sitter outlines are available for languages with parser packages installed. `editor_search_source_symbols` searches definitions, calls, and imports across those files and reports scopes and line ranges. The persistent semantic symbol and reference index is currently Elixir-only, so cross-language matches are candidates rather than a resolved call graph. Read the source before relying on them.
 
 For a local tool-capable model run `LLM_SYMBRELLA=1 mix phx.server` and select the local provider. This opts into Symbrella evidence for local investigations. The model must support tool calls and have room for their results. Venice authentication, remote usage charges and provider-specific output settings apply only to Venice. For remote use export `VENICE_API_KEY` privately in the server environment and run `LLM_SYMBRELLA=1 bash start-venice.sh` from the default checkout. Remote prompts can include code, diffs and command output.
 

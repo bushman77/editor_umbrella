@@ -75,13 +75,16 @@ Prompting is split into several layers.
 - SHA hashes,
 - basic metadata such as byte size and line count.
 
-Elixir files are chunked by function when possible. Other files fall back to line-based chunks.
+Supported source and project files are classified by `Llm.SourceTypes`. This includes Python, C#, Rust, C/C++, Go, Java, JavaScript and TypeScript, Elixir, and common project manifests such as `pyproject.toml`, `Cargo.toml`, `go.mod`, and `.csproj`.
 
-Supported extensions currently come from `Llm.Prompts.wanted_file?/1`:
+Chunking is language-aware at different levels:
 
-```text
-.ex .exs .heex .js .ts .tsx .json .md
-```
+- Elixir chunks use parsed function and module ranges.
+- Python chunks use class and function declarations.
+- C#, JavaScript, TypeScript, Rust, Go, Java, C, and C++ use lightweight declaration candidates.
+- Other supported files use overlapping line windows.
+
+The persistent semantic symbol and reference index currently stores modules, functions, and resolved references for Elixir. Other languages still enter project memory and retrieval as files and chunks. Use `editor_source_outline` to inspect one file, or `editor_search_source_symbols` to search exact definitions, calls, and imports across Python and Tree-sitter-supported files. Python uses the standard-library AST; other parser support requires the corresponding Tree-sitter grammar packages. Results include enclosing scope and line ranges, but are candidates rather than a resolved cross-language call graph; read source before relying on them. The parser never imports or executes the inspected project.
 
 Skipped paths include `_build`, `deps`, `node_modules`, `.git`, `.elixir_ls`, and generated static asset paths.
 

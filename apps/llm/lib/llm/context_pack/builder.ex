@@ -548,14 +548,16 @@ defmodule Llm.ContextPack.Builder do
         - When explaining project behavior, name the specific file paths, modules, functions, assigns, or plugs you used.
         - If the snippets do not show the requested object, assign, plug, or function, say that it is not present in the provided context and describe what file should be opened or searched next.
         - Do not invent application names, topics, assigns, or user/session fields that are not visible in the provided context.
-        - Do not treat Phoenix Presence metadata as the logged-in/authenticated user object unless the snippets explicitly show that the metadata came from auth/session data.
+        - Use only framework-specific APIs and behavior established by the provided snippets; do not carry framework assumptions across languages.
         - Recent conversation messages are user intent/history only. They are not source-code evidence.
         - Existing code must be verified from current snippets, file refs, or relevant-file summaries, never from prior assistant answers.
         """)
       ] ++
+        maybe_framework_context_message(current_file) ++
         maybe_refactor_contract_message(question) ++
         maybe_review_contract_message(question, current_file) ++
         maybe_implementation_contract_message(question) ++
+        maybe_elixir_implementation_contract_message(question, current_file) ++
         maybe_summary_message(conversation_summary) ++
         maybe_current_file_message(current_file) ++
         maybe_related_file_specs_message(current_file, related_file_specs) ++
@@ -617,6 +619,19 @@ defmodule Llm.ContextPack.Builder do
     end
   end
 
+  defp maybe_framework_context_message(current_file) do
+    if elixir_target?(current_file) do
+      [
+        Prompts.system_message("""
+        Elixir/Phoenix context:
+        - Do not treat Phoenix Presence metadata as the logged-in/authenticated user object unless the snippets explicitly show that the metadata came from auth/session data.
+        """)
+      ]
+    else
+      []
+    end
+  end
+
   defp maybe_implementation_contract_message(question) do
     if implementation_question?(question) and not refactor_question?(question) do
       [
@@ -624,9 +639,43 @@ defmodule Llm.ContextPack.Builder do
         Implementation request contract:
         - Distinguish existing code from proposed code.
         - Before saying a function, callback, or module already exists, verify it appears in the provided snippets.
+        - Before saying code is called, inspect control flow and check that it is reachable.
+        - Do not add APIs unless the user explicitly asks for them or the snippets already define them.
+        - If a suggested function does not exist in the snippets, label it as a new function to add.
+        - For event wiring, identify the existing producer and consumer. If either side is missing from snippets, say which side is missing instead of proposing a disconnected helper.
+        - Never regenerate or copy an entire existing file or module from snippets.
+        - Do not include unchanged functions in code blocks.
+        - For large files, return a focused explanation plus a minimal diff or only the exact new/changed functions.
+        - If more than three functions would change, summarize the plan first and ask which file/function to patch next instead of dumping a long file.
+        - Never use placeholder comments such as `# ... existing code ...`, `# ...`, `Other functions...`, or `Your existing code...`.
+        - Prefer naming exact files and functions to change over presenting generic setup steps.
+        - Before finalizing, quality-check the answer: every existing-code claim must cite a visible snippet, every new function must have a visible caller or call-site change, and every code block must fit the named target.
+        
+        Use exactly this shape:
+        
+        Target:
+        <file path and function to change>
+        
+        Existing evidence:
+        <one to three bullets naming the snippets that prove this is the right boundary>
+        
+        Change:
+        <minimal diff or exact new/changed functions only>
+        """)
+      ]
+    else
+      []
+    end
+  end
+
+  defp maybe_elixir_implementation_contract_message(question, current_file) do
+    if elixir_target?(current_file) and implementation_question?(question) and
+         not refactor_question?(question) do
+      [
+        Prompts.system_message("""
+        Elixir and Phoenix implementation guidance:
         - Before saying code is called, check basic control flow. Code after a returned `{:noreply, ...}` or `{:reply, ...}` tuple in the same branch is unreachable.
         - Do not add or call new notification APIs such as `notify_user_login/2` unless the user explicitly asks for that API name or the snippets already define it.
-        - If a suggested function does not exist in the snippets, label it as a new function to add.
         - Do not answer PubSub/event wiring questions by adding a standalone helper that nothing calls. Identify the existing event producer and the existing subscriber/consumer. If either side is missing from snippets, say which side is missing and do not provide a fake patch.
         - For join notifications, the change must be located at the observed join/presence/event boundary or at an existing PubSub subscriber callback. Do not put the change in an unrelated module just because that module can broadcast messages.
         - Do not put application business logic inside modules that `use Phoenix.Presence`; those modules should remain Presence boundaries unless snippets clearly show custom behavior already belongs there.
@@ -638,29 +687,17 @@ defmodule Llm.ContextPack.Builder do
         - Never regenerate or copy an entire existing module from snippets.
         - Do not include unchanged existing functions in code blocks.
         - Do not start a code block with `defmodule` unless the user explicitly asks to create a brand-new module. A response that wraps a change in the existing module is invalid.
-        - For large modules, return a focused explanation plus a minimal diff or only the exact new/changed functions.
-        - If more than three functions would change, summarize the plan first and ask which file/function to patch next instead of dumping a long module.
-        - Never use placeholder comments like `# ... existing code ...`, `# ...`, `Other functions...`, or `Your existing code...`.
-        - If snippets show a broken or partial attempt, call that out and propose the smallest concrete fix.
-        - Prefer naming exact files and callbacks to change over presenting generic setup steps.
-        - Before finalizing, quality-check the answer: every "existing evidence" bullet must cite a visible snippet, every new function must have a visible caller or call-site change, and every code block must be directly pasteable into the named target without module wrappers or placeholders.
-
-        Use this response shape for implementation requests:
-
-        Target:
-        <file path and function/callback to change>
-
-        Existing evidence:
-        <one to three bullets naming the snippets that prove this is the right boundary>
-
-        Change:
-        <minimal diff or exact new/changed functions only; if the required producer/subscriber evidence is missing, write "No patch from provided context" and name the missing file or event boundary instead>
         """)
       ]
     else
       []
     end
   end
+
+  defp elixir_target?(path) when is_binary(path),
+    do: Llm.SourceTypes.language(path) in ["elixir", "heex"]
+
+  defp elixir_target?(_path), do: false
 
   defp maybe_summary_message(summary) when is_binary(summary) and summary != "" do
     [

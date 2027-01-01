@@ -18,38 +18,75 @@ method_definition function_item struct_item trait_item enum_item mod_item
 class_specifier struct_specifier type_spec method class module'''.split())
 
 
+SCOPE_NODES = {
+    'namespace_declaration', 'class_declaration', 'interface_declaration',
+    'record_declaration', 'struct_declaration', 'enum_declaration',
+    'class_specifier', 'struct_specifier', 'trait_item', 'impl_item',
+    'mod_item', 'module', 'class', 'struct', 'trait', 'enum',
+    'method_declaration', 'function_declaration', 'function_definition',
+    'method_definition', 'function_item', 'method',
+}
+
+
+def result_node(line, end_line, kind, name, scope):
+    qualified = '.'.join([*scope, name]) if name else ''
+    return {'line': line, 'end_line': end_line, 'kind': kind, 'name': name,
+            'scope': '.'.join(scope), 'qualified_name': qualified}
+
+
 def python_nodes(source):
-    for node in ast.walk(ast.parse(source.decode('utf-8'))):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            yield node.lineno, type(node).__name__, node.name
-        elif isinstance(node, ast.Call):
-            yield node.lineno, 'call', getattr(node.func, 'id', getattr(node.func, 'attr', ''))
-        elif isinstance(node, (ast.Import, ast.ImportFrom)):
-            for alias in node.names:
-                yield node.lineno, 'import', alias.name
+    root = ast.parse(source.decode('utf-8'))
+
+    def visit(node, scope):
+        for child in ast.iter_child_nodes(node):
+            child_scope = scope
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                kind = type(child).__name__
+                yield result_node(child.lineno, getattr(child, 'end_lineno', child.lineno),
+                                  kind, child.name, scope)
+                child_scope = [*scope, child.name]
+            elif isinstance(child, ast.Call):
+                name = getattr(child.func, 'id', getattr(child.func, 'attr', ''))
+                yield result_node(child.lineno, getattr(child, 'end_lineno', child.lineno),
+                                  'call', name, scope)
+            elif isinstance(child, (ast.Import, ast.ImportFrom)):
+                module = getattr(child, 'module', None)
+                for alias in child.names:
+                    item = result_node(child.lineno, getattr(child, 'end_lineno', child.lineno),
+                                       'import', alias.name, scope)
+                    if module:
+                        item['imported_from'] = module
+                    yield item
+            yield from visit(child, child_scope)
+
+    yield from visit(root, [])
 
 
 def tree_nodes(root):
-    stack = [root]
-    while stack:
-        node = stack.pop()
-        stack.extend(reversed(node.named_children))
+    def visit(node, scope):
         kind = node.type
+        name = None
+        emitted_kind = kind
         if kind in DECL:
-            name = node.child_by_field_name('name') or node.child_by_field_name('declarator')
-            while name and name.child_by_field_name('declarator'):
-                name = name.child_by_field_name('declarator')
+            name_node = node.child_by_field_name('name') or node.child_by_field_name('declarator')
+            while name_node and name_node.child_by_field_name('declarator'):
+                name_node = name_node.child_by_field_name('declarator')
+            name = name_node.text.decode('utf-8') if name_node else None
         elif kind in ('invocation_expression', 'call_expression', 'method_invocation', 'call'):
-            name = node.child_by_field_name('function') or node.child_by_field_name('name')
-            kind = 'call'
+            name_node = node.child_by_field_name('function') or node.child_by_field_name('name')
+            name = name_node.text.decode('utf-8') if name_node else None
+            emitted_kind = 'call'
         elif kind == 'using_directive' and node.named_child_count:
-            name = node.named_children[-1]
-        else:
-            continue
-        if name and name.end_byte - name.start_byte <= 96:
-            yield name.start_point.row + 1, kind, name.text.decode('utf-8')
+            name = node.named_children[-1].text.decode('utf-8')
+            emitted_kind = 'import'
+        if name and len(name.encode('utf-8')) <= 96:
+            yield result_node(node.start_point.row + 1, node.end_point.row + 1,
+                              emitted_kind, name, scope)
+        child_scope = [*scope, name] if name and kind in SCOPE_NODES else scope
+        for child in node.named_children:
+            yield from visit(child, child_scope)
 
-
+    yield from visit(root, [])
 def outline(language, source):
     if language == 'python':
         parser, nodes = 'python-ast', python_nodes(source)
@@ -61,8 +98,8 @@ def outline(language, source):
         root = Parser(Language(getattr(module, factory)())).parse(source).root_node
         parser = 'tree-sitter-' + language + ('-partial' if root.has_error else '')
         nodes = tree_nodes(root)
-    symbols = [{'line': line, 'kind': kind, 'name': name}
-               for line, kind, name in nodes if re.fullmatch(r'[\w.$:@]{1,96}', name)]
+    symbols = [symbol for symbol in nodes
+               if re.fullmatch(r'[\w.$:@]{1,96}', symbol['name'] or '')]
     symbols.sort(key=lambda symbol: (symbol['kind'] == 'call', symbol['line']))
     return {'parser': parser, 'symbols': symbols[:80],
             'symbols_extracted': len(symbols),
