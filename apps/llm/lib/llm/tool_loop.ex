@@ -515,7 +515,10 @@ defmodule Llm.ToolLoop do
           "Three rounds added no new evidence."
 
         :context_full ->
-          "The context window is full, so no more tool results fit."
+          "The context window is full, so no more tool results fit. Treat this run as incomplete. " <>
+            "If the user requested edits, explicitly say whether a file-writing tool succeeded; " <>
+            "never present suggested code as an applied edit. State the exact evidence and the " <>
+            "next file range or command needed to resume."
 
         max_rounds ->
           "You have reached the maximum tool-call round limit of #{max_rounds}."
