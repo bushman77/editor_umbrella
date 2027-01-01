@@ -11,6 +11,10 @@ defmodule Llm.ToolLoop.CompactionTest do
   defp assistant(text), do: %{role: "assistant", content: text}
 
   defp round(id, result_chars) do
+    round_result(id, String.duplicate("a", result_chars))
+  end
+
+  defp round_result(id, content) do
     call = %{
       "id" => id,
       "type" => "function",
@@ -23,7 +27,7 @@ defmodule Llm.ToolLoop.CompactionTest do
         role: "tool",
         tool_call_id: id,
         name: "editor_read_file",
-        content: String.duplicate("a", result_chars)
+        content: content
       }
     ]
   end
@@ -87,7 +91,7 @@ defmodule Llm.ToolLoop.CompactionTest do
     assert Enum.at(result, 0) == system()
     assert Enum.at(result, 1) == Enum.at(messages, 1)
     assert Enum.all?(Enum.filter(result, &(&1[:role] == "tool")), &Compaction.compacted?/1)
-    assert report.compacted_results == 2
+    assert report.compacted_results == 4
     assert report.tokens_after > 1_000
   end
 
@@ -99,5 +103,35 @@ defmodule Llm.ToolLoop.CompactionTest do
 
     assert String.starts_with?(compacted.content, String.duplicate("a", 600))
     assert compacted.content =~ "editor_read_file result was 5000 characters"
+  end
+
+  test "already compacted results shrink again and preserve read continuation hints" do
+    read_result =
+      Jason.encode!(%{
+        "result" => %{
+          "content" => String.duplicate("a", 5_000),
+          "next_line" => 184
+        }
+      })
+
+    original_size = String.length(read_result)
+
+    messages =
+      [system(), user("question")] ++
+        round_result("a", read_result) ++
+        round("b", 5_000)
+
+    {:ok, once_compacted, _first_report} = fit(messages, 8_000, 2)
+    old_result = Enum.at(once_compacted, 3)
+    assert old_result.content =~ "start_line=184"
+
+    {:ok, deeply_compacted, report} = fit(once_compacted, 1_600, 2)
+    old_result = Enum.at(deeply_compacted, 3)
+
+    assert report.compacted_results >= 2
+    assert report.tokens_after <= 1_600
+    assert String.length(old_result.content) < String.length(Enum.at(once_compacted, 3).content)
+    assert old_result.content =~ "editor_read_file result was #{original_size} characters"
+    assert old_result.content =~ "start_line=184"
   end
 end
