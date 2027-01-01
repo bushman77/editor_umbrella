@@ -2135,15 +2135,16 @@ defmodule Llm.ToolRouter do
   end
 
   defp source_symbol_search(root, scope, name, kind, max_files, max_results) do
-    listing = Llm.ProjectFiles.list(scope, max_files: max_files)
+    listing = Llm.ProjectFiles.list(scope)
 
-    listing_truncated? = length(listing.files) >= max_files
-
-    files =
+    source_files =
       Enum.filter(listing.files, fn entry ->
         language = Llm.SourceTypes.language(entry.relative)
         Llm.SourceTypes.code?(entry.relative) and language in @source_outline_languages
       end)
+
+    listing_truncated? = length(source_files) > max_files
+    files = Enum.take(source_files, max_files)
 
     needle = name |> String.split(".") |> List.last() |> String.downcase()
 
