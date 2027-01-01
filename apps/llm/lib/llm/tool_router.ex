@@ -1051,6 +1051,30 @@ defmodule Llm.ToolRouter do
     end
   end
 
+  def call("editor_search_source_symbols", args) when is_map(args) do
+    with {:ok, root} <- required_string(args, "root"),
+         {:ok, name} <- required_string(args, "name"),
+         {:ok, kind} <- optional_string(args, "kind", "definition"),
+         :ok <- validate_source_symbol_kind(kind),
+         {:ok, path} <- optional_string(args, "path", "."),
+         {:ok, max_files} <- positive_integer_arg(args, "max_files", 500),
+         {:ok, max_results} <- positive_integer_arg(args, "max_results", 80),
+         {:ok, absolute_root} <- workspace_root(root),
+         {:ok, absolute_path} <- resolve_inside_root(absolute_root, path),
+         {:ok, stat} <- file_stat(absolute_path),
+         :ok <- directory?(stat) do
+      {:ok,
+       source_symbol_search(
+         absolute_root,
+         absolute_path,
+         name,
+         kind,
+         max_files,
+         max_results
+       )}
+    end
+  end
+
   def call("editor_list_files", args) when is_map(args) do
     with {:ok, root} <- required_string(args, "root"),
          # Safety net: force real workspace root if placeholder detected
