@@ -23,6 +23,8 @@ SCOPE_NODES = {
     'record_declaration', 'struct_declaration', 'enum_declaration',
     'class_specifier', 'struct_specifier', 'trait_item', 'impl_item',
     'mod_item', 'module', 'class', 'struct', 'trait', 'enum',
+    'method_declaration', 'function_declaration', 'function_definition',
+    'method_definition', 'function_item', 'method',
 }
 
 
