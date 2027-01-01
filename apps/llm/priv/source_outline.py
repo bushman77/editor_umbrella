@@ -96,7 +96,7 @@ def outline(language, source):
         parser = 'tree-sitter-' + language + ('-partial' if root.has_error else '')
         nodes = tree_nodes(root)
     symbols = [symbol for symbol in nodes
-               if re.fullmatch(r'[\\w.$:@]{1,96}', symbol['name'] or '')]
+               if re.fullmatch(r'[\w.$:@]{1,96}', symbol['name'] or '')]
     symbols.sort(key=lambda symbol: (symbol['kind'] == 'call', symbol['line']))
     return {'parser': parser, 'symbols': symbols[:80],
             'symbols_extracted': len(symbols),
