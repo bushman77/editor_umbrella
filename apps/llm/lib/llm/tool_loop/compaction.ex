@@ -202,7 +202,7 @@ defmodule Llm.ToolLoop.Compaction do
   end
 
   defp original_chars(text) do
-    case Regex.run(~r/result was (\\d+) characters;/, text, capture: :all_but_first) do
+    case Regex.run(~r/result was (\d+) characters;/, text, capture: :all_but_first) do
       [digits] ->
         String.to_integer(digits)
 
