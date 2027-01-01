@@ -24,6 +24,8 @@ defmodule Llm.ToolLoop.Compaction do
 
   @older_round_keep_chars 600
   @newest_round_keep_chars 2_000
+  @older_round_deep_keep_chars 160
+  @newest_round_deep_keep_chars 360
   @marker "[compacted to save context:"
 
   @type report :: %{
@@ -69,6 +71,10 @@ defmodule Llm.ToolLoop.Compaction do
       |> step(measure, &compact_older_results/2)
       |> step(measure, &drop_history/2)
       |> step(measure, &compact_newest_results/2)
+      # Earlier results may already be compacted when a later tool round
+      # arrives. Shrink those retained prefixes further before giving up.
+      |> step(measure, &deep_compact_older_results/2)
+      |> step(measure, &deep_compact_newest_results/2)
 
     report = Map.put(report, :prefix_length, prefix_length)
     {if(report.tokens_after <= budget, do: :ok, else: :over_budget), messages, report}
@@ -131,12 +137,33 @@ defmodule Llm.ToolLoop.Compaction do
     )
   end
 
+  defp deep_compact_older_results(messages, prefix_length) do
+    newest = newest_round_start(messages, prefix_length)
+
+    compact_first(
+      messages,
+      prefix_length,
+      fn message, index -> index >= prefix_length and index < newest and tool?(message) end,
+      @older_round_deep_keep_chars
+    )
+  end
+
+  defp deep_compact_newest_results(messages, prefix_length) do
+    newest = newest_round_start(messages, prefix_length)
+
+    compact_first(
+      messages,
+      prefix_length,
+      fn message, index -> index >= newest and tool?(message) end,
+      @newest_round_deep_keep_chars
+    )
+  end
+
   defp compact_first(messages, prefix_length, eligible?, keep_chars) do
     messages
     |> Enum.with_index()
     |> Enum.find(fn {message, index} ->
-      eligible?.(message, index) and not compacted?(message) and
-        String.length(content(message) || "") > keep_chars
+      eligible?.(message, index) and compactable_chars(message) > keep_chars
     end)
     |> case do
       nil ->
@@ -148,16 +175,40 @@ defmodule Llm.ToolLoop.Compaction do
     end
   end
 
+  defp compactable_chars(message) do
+    message
+    |> content()
+    |> compact_prefix()
+    |> String.length()
+  end
+
+  defp compact_prefix(text) when is_binary(text) do
+    text
+    |> String.split(@marker, parts: 2)
+    |> hd()
+  end
+
   defp compact(message, keep_chars) do
     text = content(message)
     name = Map.get(message, :name) || Map.get(message, "name") || "tool"
+    original_chars = original_chars(text)
 
     compacted =
-      String.slice(text, 0, keep_chars) <>
-        "\n#{@marker} this #{name} result was #{String.length(text)} characters; only the " <>
+      String.slice(compact_prefix(text), 0, keep_chars) <>
+        "\n#{@marker} this #{name} result was #{original_chars} characters; only the " <>
         "start is kept.#{resume_hint(text, name)}]"
 
     put_content(message, compacted)
+  end
+
+  defp original_chars(text) do
+    case Regex.run(~r/result was (\\d+) characters;/, text, capture: :all_but_first) do
+      [digits] ->
+        String.to_integer(digits)
+
+      _ ->
+        String.length(text)
+    end
   end
 
   # Jason serialises map keys in term order, so the bulk field (`content`,
@@ -176,6 +227,19 @@ defmodule Llm.ToolLoop.Compaction do
         " Call #{name} again with start_line=#{next} for the rest."
 
       _other ->
+        preserved_resume_hint(text, name)
+    end
+  end
+
+  defp preserved_resume_hint(text, name) do
+    call = "Call #{name} again with "
+
+    case String.split(text, call, parts: 2) do
+      [_before, rest] ->
+        hint = rest |> String.split("]", parts: 2) |> hd()
+        " #{call}#{hint}"
+
+      _ ->
         " Call the tool again with a narrower request if you need the rest."
     end
   end
