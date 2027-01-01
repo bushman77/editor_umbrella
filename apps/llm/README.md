@@ -84,7 +84,7 @@ Chunking is language-aware at different levels:
 - C#, JavaScript, TypeScript, Rust, Go, Java, C, and C++ use lightweight declaration candidates.
 - Other supported files use overlapping line windows.
 
-The persistent symbol and reference index currently stores semantic modules, functions, and resolved references for Elixir. Other languages still enter project memory and retrieval as files and chunks. Use `editor_source_outline` for syntax-aware Python outlines (the standard-library AST) and Tree-sitter outlines for languages whose grammar packages are installed. Outline results include enclosing scope and line ranges, but are candidates; read source before relying on them. The parser never imports or executes the inspected project.
+The persistent semantic symbol and reference index currently stores modules, functions, and resolved references for Elixir. Other languages still enter project memory and retrieval as files and chunks. Use `editor_source_outline` to inspect one file, or `editor_search_source_symbols` to search exact definitions, calls, and imports across Python and Tree-sitter-supported files. Python uses the standard-library AST; other parser support requires the corresponding Tree-sitter grammar packages. Results include enclosing scope and line ranges, but are candidates rather than a resolved cross-language call graph; read source before relying on them. The parser never imports or executes the inspected project.
 
 Skipped paths include `_build`, `deps`, `node_modules`, `.git`, `.elixir_ls`, and generated static asset paths.
 
