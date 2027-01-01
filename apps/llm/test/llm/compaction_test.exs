@@ -114,6 +114,8 @@ defmodule Llm.ToolLoop.CompactionTest do
         }
       })
 
+    original_size = String.length(read_result)
+
     messages =
       [system(), user("question")] ++
         round_result("a", read_result) ++
@@ -129,7 +131,7 @@ defmodule Llm.ToolLoop.CompactionTest do
     assert report.compacted_results >= 2
     assert report.tokens_after <= 1_600
     assert String.length(old_result.content) < String.length(Enum.at(once_compacted, 3).content)
-    assert old_result.content =~ "editor_read_file result was 5000 characters"
+    assert old_result.content =~ "editor_read_file result was #{original_size} characters"
     assert old_result.content =~ "start_line=184"
   end
 end
