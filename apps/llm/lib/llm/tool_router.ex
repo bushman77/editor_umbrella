@@ -525,7 +525,7 @@ defmodule Llm.ToolRouter do
         function: %{
           name: "editor_source_outline",
           description:
-            "List declarations and available syntax symbols, imports and calls for a source file. Verify with editor_read_file before citing.",
+            "List declarations, imports and calls with enclosing scopes and declaration line ranges for a source file. Verify with editor_read_file before citing.",
           parameters: %{
             type: "object",
             properties: %{
