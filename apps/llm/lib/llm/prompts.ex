@@ -195,7 +195,7 @@ defmodule Llm.Prompts do
     Formatting rules:
     - Start with a short assessment of what should change.
     - Then provide the refactored code in markdown code fences.
-    - Always include a language tag when possible, such as ```elixir, ```javascript, or ```text.
+    - Always use a code fence tagged with the target file's language when possible.
     - Keep prose outside code fences.
     - Do not wrap your entire response in a single code block.
     """
