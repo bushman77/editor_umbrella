@@ -76,6 +76,7 @@ def tree_nodes(root):
             emitted_kind = 'call'
         elif kind == 'using_directive' and node.named_child_count:
             name = node.named_children[-1].text.decode('utf-8')
+            emitted_kind = 'import'
         if name and len(name.encode('utf-8')) <= 96:
             yield result_node(node.start_point.row + 1, node.end_point.row + 1,
                               emitted_kind, name, scope)
