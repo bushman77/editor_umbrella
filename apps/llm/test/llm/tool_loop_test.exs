@@ -52,6 +52,19 @@ defmodule Llm.ToolLoopTest do
       refute instruction =~ "Open buffers"
     end
 
+    test "context exhaustion labels edits as incomplete and asks for a resume point" do
+      instruction =
+        ToolLoop.final_answer_instruction(
+          [%{role: "user", content: "Implement the requested change."}],
+          :context_full
+        )
+
+      assert instruction =~ "Treat this run as incomplete"
+      assert instruction =~ "whether a file-writing tool succeeded"
+      assert instruction =~ "never present suggested code as an applied edit"
+      assert instruction =~ "next file range or command needed to resume"
+    end
+
     test "uses the last marker, so an open buffer quoting the marker does not win" do
       content =
         "FILE: editor_llm.ex\n  User question:\n  \#{question}\n\nUser question:\nreal one"
