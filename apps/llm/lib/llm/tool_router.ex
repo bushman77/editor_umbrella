@@ -2137,6 +2137,8 @@ defmodule Llm.ToolRouter do
   defp source_symbol_search(root, scope, name, kind, max_files, max_results) do
     listing = Llm.ProjectFiles.list(scope, max_files: max_files)
 
+    listing_truncated? = length(listing.files) >= max_files
+
     files =
       Enum.filter(listing.files, fn entry ->
         language = Llm.SourceTypes.language(entry.relative)
@@ -2192,9 +2194,9 @@ defmodule Llm.ToolRouter do
       name: name,
       kind: kind,
       files_scanned: scanned,
-      files_with_parser_results: parsed,
+      files_parsed: parsed,
       count: length(matches),
-      truncated: length(files) >= max_files or parser_truncated?,
+      truncated: listing_truncated? or parser_truncated?,
       symbols: matches
     }
   end
