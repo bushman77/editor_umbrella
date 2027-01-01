@@ -91,7 +91,7 @@ defmodule Llm.ToolLoop.CompactionTest do
     assert Enum.at(result, 0) == system()
     assert Enum.at(result, 1) == Enum.at(messages, 1)
     assert Enum.all?(Enum.filter(result, &(&1[:role] == "tool")), &Compaction.compacted?/1)
-    assert report.compacted_results == 2
+    assert report.compacted_results == 4
     assert report.tokens_after > 1_000
   end
 
